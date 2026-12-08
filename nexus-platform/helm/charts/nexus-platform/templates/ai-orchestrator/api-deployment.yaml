@@ -1,4 +1,4 @@
-{{- if .Values.ai-orchestrator.enabled }}
+{{- if (index .Values "ai-orchestrator").enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -8,7 +8,7 @@ metadata:
     {{- include "nexus-platform.labels" . | nindent 4 }}
     app.kubernetes.io/component: ai-orchestrator-api
 spec:
-  replicas: {{ .Values.ai-orchestrator.api.replicaCount }}
+  replicas: {{ (index .Values "ai-orchestrator").api.replicaCount }}
   selector:
     matchLabels:
       {{- include "nexus-platform.selectorLabels" . | nindent 6 }}
@@ -37,8 +37,8 @@ spec:
           type: RuntimeDefault
       containers:
       - name: api
-        image: "{{ .Values.global.imageRegistry }}/{{ .Values.ai-orchestrator.api.image.repository }}:{{ .Values.ai-orchestrator.api.image.tag }}"
-        imagePullPolicy: {{ .Values.ai-orchestrator.api.image.pullPolicy | default "IfNotPresent" }}
+        image: "{{ .Values.global.imageRegistry }}/{{ (index .Values "ai-orchestrator").api.image.repository }}:{{ (index .Values "ai-orchestrator").api.image.tag }}"
+        imagePullPolicy: {{ (index .Values "ai-orchestrator").api.image.pullPolicy | default "IfNotPresent" }}
         securityContext:
           allowPrivilegeEscalation: false
           readOnlyRootFilesystem: true
@@ -54,9 +54,9 @@ spec:
           protocol: TCP
         env:
         - name: SPRING_PROFILES_ACTIVE
-          value: {{ .Values.ai-orchestrator.api.env.SPRING_PROFILES_ACTIVE | default "kubernetes" | quote }}
+          value: {{ (index .Values "ai-orchestrator").api.env.SPRING_PROFILES_ACTIVE | default "kubernetes" | quote }}
         - name: JAVA_OPTS
-          value: {{ .Values.ai-orchestrator.api.env.JAVA_OPTS | default "-XX:+UseG1GC -XX:MaxRAMPercentage=75.0" | quote }}
+          value: {{ (index .Values "ai-orchestrator").api.env.JAVA_OPTS | default "-XX:+UseG1GC -XX:MaxRAMPercentage=75.0" | quote }}
         - name: SERVER_PORT
           value: "8080"
         - name: MANAGEMENT_SERVER_PORT
@@ -75,9 +75,9 @@ spec:
               name: {{ include "nexus-platform.fullname" . }}-secrets
               key: postgres-password
         - name: REDIS_HOST
-          value: {{ .Values.ai-orchestrator.api.env.REDIS_HOST | default "redis-master" | quote }}
+          value: {{ (index .Values "ai-orchestrator").api.env.REDIS_HOST | default "redis-master" | quote }}
         - name: REDIS_PORT
-          value: {{ .Values.ai-orchestrator.api.env.REDIS_PORT | default "6379" | quote }}
+          value: {{ (index .Values "ai-orchestrator").api.env.REDIS_PORT | default "6379" | quote }}
         - name: REDIS_PASSWORD
           valueFrom:
             secretKeyRef:
@@ -86,11 +86,11 @@ spec:
         - name: KAFKA_BOOTSTRAP_SERVERS
           value: {{ .Values.global.kafka.bootstrapServers | quote }}
         - name: AI_WORKER_POOL_SIZE
-          value: {{ .Values.ai-orchestrator.api.env.AI_WORKER_POOL_SIZE | default "10" | quote }}
+          value: {{ (index .Values "ai-orchestrator").api.env.AI_WORKER_POOL_SIZE | default "10" | quote }}
         - name: AI_MODEL_TIMEOUT_MS
-          value: {{ .Values.ai-orchestrator.api.env.AI_MODEL_TIMEOUT_MS | default "30000" | quote }}
+          value: {{ (index .Values "ai-orchestrator").api.env.AI_MODEL_TIMEOUT_MS | default "30000" | quote }}
         - name: AI_RATE_LIMIT_PER_MINUTE
-          value: {{ .Values.ai-orchestrator.api.env.AI_RATE_LIMIT_PER_MINUTE | default "100" | quote }}
+          value: {{ (index .Values "ai-orchestrator").api.env.AI_RATE_LIMIT_PER_MINUTE | default "100" | quote }}
         envFrom:
         - configMapRef:
             name: {{ include "nexus-platform.fullname" . }}-ai-orchestrator-config
@@ -119,7 +119,7 @@ spec:
           timeoutSeconds: 5
           failureThreshold: 30
         resources:
-          {{- toYaml .Values.ai-orchestrator.api.resources | nindent 10 }}
+          {{- toYaml (index .Values "ai-orchestrator").api.resources | nindent 10 }}
         volumeMounts:
         - name: tmp
           mountPath: /tmp

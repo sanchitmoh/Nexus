@@ -1,4 +1,4 @@
-{{- if .Values.ingestion-gateway.enabled }}
+{{- if (index .Values "ingestion-gateway").enabled }}
 apiVersion: v1
 kind: ConfigMap
 metadata:

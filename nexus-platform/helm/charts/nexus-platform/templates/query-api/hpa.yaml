@@ -1,4 +1,4 @@
-{{- if and .Values.query-api.enabled .Values.query-api.autoscaling.enabled }}
+{{- if and (index .Values "query-api").enabled (index .Values "query-api").autoscaling.enabled }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -12,22 +12,22 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: {{ include "nexus-platform.fullname" . }}-query-api
-  minReplicas: {{ .Values.query-api.autoscaling.minReplicas }}
-  maxReplicas: {{ .Values.query-api.autoscaling.maxReplicas }}
+  minReplicas: {{ (index .Values "query-api").autoscaling.minReplicas }}
+  maxReplicas: {{ (index .Values "query-api").autoscaling.maxReplicas }}
   metrics:
   - type: Resource
     resource:
       name: cpu
       target:
         type: Utilization
-        averageUtilization: {{ .Values.query-api.autoscaling.targetCPUUtilizationPercentage }}
+        averageUtilization: {{ (index .Values "query-api").autoscaling.targetCPUUtilizationPercentage }}
   - type: Resource
     resource:
       name: memory
       target:
         type: Utilization
-        averageUtilization: {{ .Values.query-api.autoscaling.targetMemoryUtilizationPercentage }}
-  {{- if .Values.query-api.autoscaling.customMetrics }}
+        averageUtilization: {{ (index .Values "query-api").autoscaling.targetMemoryUtilizationPercentage }}
+  {{- if (index .Values "query-api").autoscaling.customMetrics }}
   # Custom metric: API request rate
   - type: Pods
     pods:

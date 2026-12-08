@@ -1,4 +1,4 @@
-{{- if .Values.vector-indexer.enabled }}
+{{- if (index .Values "vector-indexer").enabled }}
 apiVersion: v1
 kind: ConfigMap
 metadata:

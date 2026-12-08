@@ -134,7 +134,7 @@ async def _query_graph(code_graph_url: str, investigation: InvestigationInput) -
             response = await client.post(
                 code_graph_url.rstrip("/") + "/semantic_search_nodes",
                 json={
-                    "query": " ".join([investigation.primary_service, investigation.reason]),
+                    "query": f"{investigation.primary_service} {investigation.reason}",
                     "tenant_id": investigation.tenant_id,
                     "limit": 10,
                 },

@@ -44,8 +44,8 @@ class FeatureFlagEvaluator:
                 environment_key=self._settings.flagsmith_server_key,
                 api_url=self._settings.flagsmith_api_url,
             )
-        except (ImportError, RuntimeError, ValueError) as e:
-            logger.exception("Failed to initialise Flagsmith client: %s", e)
+        except (ImportError, RuntimeError, ValueError):
+            logger.exception("Failed to initialise Flagsmith client")
 
     def _init_openfeature_client(self) -> None:
         try:
@@ -141,8 +141,8 @@ class FeatureFlagEvaluator:
                 item = flags.get_flag(flag)
                 if item is not None:
                     return getattr(item, "value", getattr(item, "enabled", None))
-        except (AttributeError, TypeError, RuntimeError) as e:
-            logger.exception("Flagsmith evaluation failed for %s tenant=%s: %s", flag, tenant_id, e)
+        except (AttributeError, TypeError, RuntimeError):
+            logger.exception("Flagsmith evaluation failed for %s tenant=%s", flag, tenant_id)
         return None
 
     @staticmethod

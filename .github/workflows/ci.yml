@@ -119,6 +119,7 @@ jobs:
           mvn verify -DskipUTs=true
         env:
           TESTCONTAINERS_RYUK_DISABLED: false
+          DOCKER_API_VERSION: '1.44'
 
       - name: Generate Test Report
         if: always()
@@ -145,32 +146,35 @@ jobs:
     needs: flyway-validate
 
     services:
-      schema-registry:
-        image: confluentinc/cp-schema-registry:7.7.0
-        env:
-          SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:9092
-          SCHEMA_REGISTRY_HOST_NAME: schema-registry
-          SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
-        ports:
-          - 8081:8081
-
-      kafka:
-        image: confluentinc/cp-kafka:7.7.0
-        env:
-          KAFKA_BROKER_ID: 1
-          KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
-          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-        ports:
-          - 9092:9092
-
       zookeeper:
-        image: confluentinc/cp-zookeeper:7.7.0
+        image: confluentinc/cp-zookeeper:7.7.2
         env:
           ZOOKEEPER_CLIENT_PORT: 2181
           ZOOKEEPER_TICK_TIME: 2000
         ports:
           - 2181:2181
+
+      kafka:
+        image: confluentinc/cp-kafka:7.7.2
+        env:
+          KAFKA_BROKER_ID: 1
+          KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+          KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,INTERNAL://0.0.0.0:29092
+          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,INTERNAL://kafka:29092
+          KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT
+          KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+        ports:
+          - 9092:9092
+
+      schema-registry:
+        image: confluentinc/cp-schema-registry:7.7.2
+        env:
+          SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:29092
+          SCHEMA_REGISTRY_HOST_NAME: schema-registry
+          SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+        ports:
+          - 8081:8081
 
     steps:
       - name: Checkout code
@@ -185,12 +189,12 @@ jobs:
 
       - name: Wait for Schema Registry
         run: |
-          for i in {1..30}; do
+          for i in {1..45}; do
             if curl -s http://localhost:8081/subjects > /dev/null; then
               echo "Schema Registry is ready"
               exit 0
             fi
-            echo "Waiting for Schema Registry... ($i/30)"
+            echo "Waiting for Schema Registry... ($i/45)"
             sleep 2
           done
           echo "Schema Registry failed to start"
@@ -254,6 +258,8 @@ jobs:
 
       clickhouse:
         image: clickhouse/clickhouse-server:24.12
+        env:
+          CLICKHOUSE_SKIP_USER_SETUP: '1'
         ports:
           - 8123:8123
           - 9000:9000
@@ -313,7 +319,7 @@ jobs:
         run: |
           timeout 60 bash -c 'until curl -fsS http://localhost:8123/ping > /dev/null; do sleep 2; done'
           cd nexus-platform/scripts/clickhouse-init
-          for sql in *.sql; do
+          for sql in [0-9][0-9]_*.sql; do
             curl -fsS -X POST http://localhost:8123 --data-binary "@$sql"
           done
 

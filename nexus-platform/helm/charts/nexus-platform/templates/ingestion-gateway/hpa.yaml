@@ -1,4 +1,4 @@
-{{- if and .Values.ingestion-gateway.enabled .Values.ingestion-gateway.autoscaling.enabled }}
+{{- if and (index .Values "ingestion-gateway").enabled (index .Values "ingestion-gateway").autoscaling.enabled }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -12,23 +12,23 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: {{ include "nexus-platform.fullname" . }}-ingestion-gateway
-  minReplicas: {{ .Values.ingestion-gateway.autoscaling.minReplicas }}
-  maxReplicas: {{ .Values.ingestion-gateway.autoscaling.maxReplicas }}
+  minReplicas: {{ (index .Values "ingestion-gateway").autoscaling.minReplicas }}
+  maxReplicas: {{ (index .Values "ingestion-gateway").autoscaling.maxReplicas }}
   metrics:
   - type: Resource
     resource:
       name: cpu
       target:
         type: Utilization
-        averageUtilization: {{ .Values.ingestion-gateway.autoscaling.targetCPUUtilizationPercentage }}
+        averageUtilization: {{ (index .Values "ingestion-gateway").autoscaling.targetCPUUtilizationPercentage }}
   - type: Resource
     resource:
       name: memory
       target:
         type: Utilization
-        averageUtilization: {{ .Values.ingestion-gateway.autoscaling.targetMemoryUtilizationPercentage }}
-  {{- if .Values.ingestion-gateway.autoscaling.customMetrics }}
-  {{- toYaml .Values.ingestion-gateway.autoscaling.customMetrics | nindent 2 }}
+        averageUtilization: {{ (index .Values "ingestion-gateway").autoscaling.targetMemoryUtilizationPercentage }}
+  {{- if (index .Values "ingestion-gateway").autoscaling.customMetrics }}
+  {{- toYaml (index .Values "ingestion-gateway").autoscaling.customMetrics | nindent 2 }}
   {{- end }}
   behavior:
     scaleDown:

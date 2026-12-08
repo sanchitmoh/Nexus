@@ -48,8 +48,8 @@ class IncidentEventConsumer:
                 await self._handle_message(message.value)
         except asyncio.CancelledError:
             raise
-        except (RuntimeError, OSError, ValueError) as e:
-            logger.exception("incident event consumer crashed: %s", e)
+        except (RuntimeError, OSError, ValueError):
+            logger.exception("incident event consumer crashed")
             raise
 
     async def _handle_message(self, payload: bytes) -> None:
