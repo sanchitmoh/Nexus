@@ -126,14 +126,45 @@ git clone https://github.com/yourusername/NexusObserver.git
 cd NexusObserver/nexus-platform
 ```
 
-### 2. Start Infrastructure
+### 2. Configure Environment Variables
+
+```bash
+# Copy the environment template
+cp .env.example .env
+
+# Edit .env and fill in your credentials
+# The file includes:
+# - Database passwords (PostgreSQL, ClickHouse)
+# - Redis authentication
+# - Object storage credentials (MinIO)
+# - Graph database password (Neo4j)
+# - AI/LLM API keys (OpenAI, Anthropic)
+# - Feature flag keys (Flagsmith)
+# - CI/CD secrets (Kubernetes configs)
+
+# IMPORTANT: Never commit the .env file - it's gitignored for security
+```
+
+**Generated Secrets Include:**
+- PostgreSQL, ClickHouse, Redis, Neo4j passwords
+- MinIO access keys
+- LiteLLM master key
+- Optional: OpenAI/Anthropic API keys for AI features
+
+**Security Notes:**
+- ✅ `.env` is gitignored - never committed
+- ✅ `.env.example` contains safe placeholder values
+- ✅ Pre-commit hooks prevent accidental credential leaks
+- ✅ Use `scripts/sync-github-secrets.ps1` to sync secrets to GitHub Actions
+
+### 3. Start Infrastructure
 
 ```bash
 # Start Kafka, ClickHouse, Redis, Neo4j, etc.
 docker-compose -f docker-compose.base.yml up -d
 ```
 
-### 3. Build All Services
+### 4. Build All Services
 
 ```bash
 # Build all Java services
@@ -143,7 +174,7 @@ mvn clean install -DskipTests
 mvn clean install
 ```
 
-### 4. Run Services
+### 5. Run Services
 
 ```bash
 # Start individual services (from nexus-platform directory)
@@ -156,7 +187,7 @@ cd services/alert-engine && mvn spring-boot:run
 # ... etc
 ```
 
-### 5. Run Tests
+### 6. Run Tests
 
 ```bash
 # Run all tests (unit + integration)
