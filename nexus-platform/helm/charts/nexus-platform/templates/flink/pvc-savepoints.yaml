@@ -1,0 +1,21 @@
+{{- if and .Values.flink.enabled .Values.flink.savepoints }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "nexus-platform.fullname" . }}-flink-savepoints
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexus-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: flink
+spec:
+  accessModes:
+  - ReadWriteMany
+  {{- if .Values.flink.savepoints.storageClass }}
+  storageClassName: {{ .Values.flink.savepoints.storageClass }}
+  {{- else if .Values.global.storageClass }}
+  storageClassName: {{ .Values.global.storageClass }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.flink.savepoints.size | default "100Gi" }}
+{{- end }}

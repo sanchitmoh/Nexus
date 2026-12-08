@@ -1,0 +1,36 @@
+{{- if .Values.ingestion-gateway.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "nexus-platform.fullname" . }}-ingestion-gateway-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexus-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ingestion-gateway
+data:
+  # Kafka Configuration
+  KAFKA_REPLICATION_FACTOR: {{ .Values.global.kafka.replicationFactor | quote }}
+  KAFKA_PARTITIONS: {{ .Values.global.kafka.partitions | quote }}
+  KAFKA_COMPRESSION_TYPE: "lz4"
+  KAFKA_BATCH_SIZE: "16384"
+  KAFKA_LINGER_MS: "10"
+  KAFKA_BUFFER_MEMORY: "33554432"
+  
+  # Rate Limiting
+  RATE_LIMIT_REQUESTS_PER_SECOND: "10000"
+  RATE_LIMIT_BURST_CAPACITY: "20000"
+  
+  # Telemetry Configuration
+  TELEMETRY_MAX_SPAN_ATTRIBUTES: "128"
+  TELEMETRY_MAX_EVENTS_PER_SPAN: "128"
+  
+  # Actuator Configuration
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,info,metrics,prometheus"
+  MANAGEMENT_HEALTH_PROBES_ENABLED: "true"
+  MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: "when-authorized"
+  
+  # Logging
+  LOGGING_LEVEL_ROOT: "INFO"
+  LOGGING_LEVEL_COM_NEXUS: "DEBUG"
+  LOGGING_PATTERN_CONSOLE: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+{{- end }}

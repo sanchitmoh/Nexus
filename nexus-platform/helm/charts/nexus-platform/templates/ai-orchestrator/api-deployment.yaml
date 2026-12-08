@@ -1,0 +1,152 @@
+{{- if .Values.ai-orchestrator.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "nexus-platform.fullname" . }}-ai-orchestrator-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexus-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ai-orchestrator-api
+spec:
+  replicas: {{ .Values.ai-orchestrator.api.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "nexus-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: ai-orchestrator-api
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/ai-orchestrator/configmap.yaml") . | sha256sum }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/actuator/prometheus"
+      labels:
+        {{- include "nexus-platform.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: ai-orchestrator-api
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "nexus-platform.fullname" . }}-ai-orchestrator
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: api
+        image: "{{ .Values.global.imageRegistry }}/{{ .Values.ai-orchestrator.api.image.repository }}:{{ .Values.ai-orchestrator.api.image.tag }}"
+        imagePullPolicy: {{ .Values.ai-orchestrator.api.image.pullPolicy | default "IfNotPresent" }}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+        - name: metrics
+          containerPort: 9090
+          protocol: TCP
+        env:
+        - name: SPRING_PROFILES_ACTIVE
+          value: {{ .Values.ai-orchestrator.api.env.SPRING_PROFILES_ACTIVE | default "kubernetes" | quote }}
+        - name: JAVA_OPTS
+          value: {{ .Values.ai-orchestrator.api.env.JAVA_OPTS | default "-XX:+UseG1GC -XX:MaxRAMPercentage=75.0" | quote }}
+        - name: SERVER_PORT
+          value: "8080"
+        - name: MANAGEMENT_SERVER_PORT
+          value: "9090"
+        - name: POSTGRES_HOST
+          value: {{ .Values.global.postgres.host | quote }}
+        - name: POSTGRES_PORT
+          value: {{ .Values.global.postgres.port | quote }}
+        - name: POSTGRES_DATABASE
+          value: {{ .Values.global.postgres.database | quote }}
+        - name: POSTGRES_USERNAME
+          value: {{ .Values.global.postgres.user | quote }}
+        - name: POSTGRES_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "nexus-platform.fullname" . }}-secrets
+              key: postgres-password
+        - name: REDIS_HOST
+          value: {{ .Values.ai-orchestrator.api.env.REDIS_HOST | default "redis-master" | quote }}
+        - name: REDIS_PORT
+          value: {{ .Values.ai-orchestrator.api.env.REDIS_PORT | default "6379" | quote }}
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "nexus-platform.fullname" . }}-secrets
+              key: redis-password
+        - name: KAFKA_BOOTSTRAP_SERVERS
+          value: {{ .Values.global.kafka.bootstrapServers | quote }}
+        - name: AI_WORKER_POOL_SIZE
+          value: {{ .Values.ai-orchestrator.api.env.AI_WORKER_POOL_SIZE | default "10" | quote }}
+        - name: AI_MODEL_TIMEOUT_MS
+          value: {{ .Values.ai-orchestrator.api.env.AI_MODEL_TIMEOUT_MS | default "30000" | quote }}
+        - name: AI_RATE_LIMIT_PER_MINUTE
+          value: {{ .Values.ai-orchestrator.api.env.AI_RATE_LIMIT_PER_MINUTE | default "100" | quote }}
+        envFrom:
+        - configMapRef:
+            name: {{ include "nexus-platform.fullname" . }}-ai-orchestrator-config
+        livenessProbe:
+          httpGet:
+            path: /actuator/health/liveness
+            port: metrics
+          initialDelaySeconds: 90
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: metrics
+          initialDelaySeconds: 45
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        startupProbe:
+          httpGet:
+            path: /actuator/health
+            port: metrics
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 30
+        resources:
+          {{- toYaml .Values.ai-orchestrator.api.resources | nindent 10 }}
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: logs
+          mountPath: /app/logs
+        - name: cache
+          mountPath: /app/cache
+      volumes:
+      - name: tmp
+        emptyDir: {}
+      - name: logs
+        emptyDir: {}
+      - name: cache
+        emptyDir: {}
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            {{- include "nexus-platform.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: ai-orchestrator-api
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            {{- include "nexus-platform.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: ai-orchestrator-api
+{{- end }}

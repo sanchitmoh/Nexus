@@ -1,0 +1,143 @@
+{{- if .Values.vector-indexer.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "nexus-platform.fullname" . }}-vector-indexer
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexus-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: vector-indexer
+spec:
+  replicas: {{ .Values.vector-indexer.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "nexus-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: vector-indexer
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/vector-indexer/configmap.yaml") . | sha256sum }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/actuator/prometheus"
+      labels:
+        {{- include "nexus-platform.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: vector-indexer
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "nexus-platform.fullname" . }}-vector-indexer
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: vector-indexer
+        image: "{{ .Values.global.imageRegistry }}/{{ .Values.vector-indexer.image.repository }}:{{ .Values.vector-indexer.image.tag }}"
+        imagePullPolicy: {{ .Values.vector-indexer.image.pullPolicy | default "IfNotPresent" }}
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+        - name: metrics
+          containerPort: 9090
+          protocol: TCP
+        env:
+        - name: SPRING_PROFILES_ACTIVE
+          value: {{ .Values.vector-indexer.env.SPRING_PROFILES_ACTIVE | default "kubernetes" | quote }}
+        - name: JAVA_OPTS
+          value: {{ .Values.vector-indexer.env.JAVA_OPTS | default "-XX:+UseG1GC -XX:MaxRAMPercentage=75.0" | quote }}
+        - name: SERVER_PORT
+          value: "8080"
+        - name: MANAGEMENT_SERVER_PORT
+          value: "9090"
+        - name: KAFKA_BOOTSTRAP_SERVERS
+          value: {{ .Values.global.kafka.bootstrapServers | quote }}
+        - name: KAFKA_CONSUMER_GROUP
+          value: {{ .Values.vector-indexer.env.KAFKA_CONSUMER_GROUP | default "vector-indexer-group" | quote }}
+        - name: KAFKA_TOPIC_VECTORS
+          value: {{ .Values.vector-indexer.env.KAFKA_TOPIC_VECTORS | default "vectors" | quote }}
+        - name: MILVUS_HOST
+          value: {{ .Values.vector-indexer.env.MILVUS_HOST | default "milvus" | quote }}
+        - name: MILVUS_PORT
+          value: {{ .Values.vector-indexer.env.MILVUS_PORT | default "19530" | quote }}
+        - name: MILVUS_COLLECTION_NAME
+          value: {{ .Values.vector-indexer.env.MILVUS_COLLECTION_NAME | default "observability_vectors" | quote }}
+        - name: REDIS_HOST
+          value: {{ .Values.vector-indexer.env.REDIS_HOST | default "redis-master" | quote }}
+        - name: REDIS_PORT
+          value: {{ .Values.vector-indexer.env.REDIS_PORT | default "6379" | quote }}
+        - name: REDIS_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "nexus-platform.fullname" . }}-secrets
+              key: redis-password
+        envFrom:
+        - configMapRef:
+            name: {{ include "nexus-platform.fullname" . }}-vector-indexer-config
+        livenessProbe:
+          httpGet:
+            path: /actuator/health/liveness
+            port: metrics
+          initialDelaySeconds: 90
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: metrics
+          initialDelaySeconds: 45
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        startupProbe:
+          httpGet:
+            path: /actuator/health
+            port: metrics
+          initialDelaySeconds: 15
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 30
+        resources:
+          {{- toYaml .Values.vector-indexer.resources | nindent 10 }}
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: logs
+          mountPath: /app/logs
+        - name: cache
+          mountPath: /app/cache
+      volumes:
+      - name: tmp
+        emptyDir: {}
+      - name: logs
+        emptyDir: {}
+      - name: cache
+        emptyDir: {}
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            {{- include "nexus-platform.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: vector-indexer
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            {{- include "nexus-platform.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: vector-indexer
+{{- end }}

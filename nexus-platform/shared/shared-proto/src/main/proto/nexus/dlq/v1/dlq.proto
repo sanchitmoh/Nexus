@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package nexus.dlq.v1;
+
+option java_multiple_files = true;
+option java_outer_classname = "DlqProto";
+option java_package = "com.nexus.proto.dlq.v1";
+
+import "nexus/common/v1/common.proto";
+import "nexus/ingestion/v1/telemetry.proto";
+
+enum DlqDisposition {
+  DLQ_DISPOSITION_UNSPECIFIED = 0;
+  DLQ_DISPOSITION_PENDING = 1;
+  DLQ_DISPOSITION_REPLAYED = 2;
+  DLQ_DISPOSITION_DISCARDED = 3;
+}
+
+message DlqAttempt {
+  int32 attempt_number = 1;
+  int64 attempted_at_unix_nano = 2;
+  DlqDisposition disposition = 3;
+  string actor = 4;
+  string note = 5;
+}
+
+message DlqEnvelopeRecord {
+  nexus.common.v1.TenantContext tenant = 1;
+  nexus.common.v1.EventMetadata metadata = 2;
+  string source_topic = 3;
+  int32 source_partition = 4;
+  int64 source_offset = 5;
+  string error_code = 6;
+  string error_message = 7;
+  string error_detail = 8;
+  int64 failed_at_unix_nano = 9;
+  bytes raw_payload = 10;
+  nexus.ingestion.v1.TelemetryRecord original_event = 11;
+  DlqDisposition disposition = 12;
+  repeated DlqAttempt attempts = 13;
+  map<string, string> headers = 14;
+}

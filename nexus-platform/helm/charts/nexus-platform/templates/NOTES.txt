@@ -1,0 +1,138 @@
+███╗   ██╗███████╗██╗  ██╗██╗   ██╗███████╗
+████╗  ██║██╔════╝╚██╗██╔╝██║   ██║██╔════╝
+██╔██╗ ██║█████╗   ╚███╔╝ ██║   ██║███████╗
+██║╚██╗██║██╔══╝   ██╔██╗ ██║   ██║╚════██║
+██║ ╚████║███████╗██╔╝ ██╗╚██████╔╝███████║
+╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝
+
+NexusObserver Platform {{ .Chart.AppVersion }} has been deployed!
+
+Release: {{ .Release.Name }}
+Namespace: {{ .Release.Namespace }}
+Environment: {{ .Values.global.environment }}
+
+═══════════════════════════════════════════════════════════════
+
+🚀 SERVICES DEPLOYED:
+
+{{- if .Values.ingestion-gateway.enabled }}
+  ✓ Ingestion Gateway ({{ .Values.ingestion-gateway.replicaCount }} replicas)
+{{- end }}
+{{- if .Values.clickhouse-writer.enabled }}
+  ✓ ClickHouse Writer ({{ .Values.clickhouse-writer.replicaCount }} replicas)
+{{- end }}
+{{- if .Values.query-api.enabled }}
+  ✓ Query API ({{ .Values.query-api.replicaCount }} replicas)
+{{- end }}
+{{- if .Values.flink.enabled }}
+  ✓ Apache Flink ({{ .Values.flink.jobmanager.replicaCount }} JobManager, {{ .Values.flink.taskmanager.replicaCount }} TaskManagers)
+{{- end }}
+{{- if .Values.ai-orchestrator.enabled }}
+  ✓ AI Orchestrator ({{ .Values.ai-orchestrator.api.replicaCount }} API, {{ .Values.ai-orchestrator.worker.replicaCount }} Workers)
+{{- end }}
+{{- if .Values.vector-indexer.enabled }}
+  ✓ Vector Indexer ({{ .Values.vector-indexer.replicaCount }} replicas)
+{{- end }}
+
+═══════════════════════════════════════════════════════════════
+
+📡 ACCESS YOUR SERVICES:
+
+{{- if .Values.query-api.enabled }}
+{{- if .Values.query-api.ingress.enabled }}
+Query API (HTTPS):
+  {{- range .Values.query-api.ingress.hosts }}
+  https://{{ .host }}
+  {{- end }}
+{{- else }}
+Query API (port-forward):
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "nexus-platform.fullname" . }}-query-api 8080:8080
+  http://localhost:8080
+{{- end }}
+{{- end }}
+
+{{- if .Values.flink.enabled }}
+Flink Dashboard:
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "nexus-platform.fullname" . }}-flink-jobmanager 8081:8081
+  http://localhost:8081
+{{- end }}
+
+Ingestion Gateway (gRPC):
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "nexus-platform.fullname" . }}-ingestion-gateway 4317:4317
+
+═══════════════════════════════════════════════════════════════
+
+🔍 MONITORING & OBSERVABILITY:
+
+View pod status:
+  kubectl get pods -n {{ .Release.Namespace }} -w
+
+View logs:
+  kubectl logs -n {{ .Release.Namespace }} -l app.kubernetes.io/instance={{ .Release.Name }} --tail=100 -f
+
+Check service health:
+  kubectl get svc -n {{ .Release.Namespace }}
+
+View Prometheus metrics:
+  kubectl port-forward -n {{ .Release.Namespace }} svc/{{ include "nexus-platform.fullname" . }}-ingestion-gateway 9090:9090
+
+═══════════════════════════════════════════════════════════════
+
+⚙️  INFRASTRUCTURE DEPENDENCIES:
+
+Kafka Bootstrap Servers: {{ include "nexus-platform.kafkaBootstrapServers" . }}
+PostgreSQL Host: {{ include "nexus-platform.postgresHost" . }}:{{ .Values.global.postgres.port }}
+ClickHouse Host: {{ include "nexus-platform.clickhouseHost" . }}:{{ .Values.global.clickhouse.port }}
+Redis: {{ include "nexus-platform.redisHost" . }}
+MinIO S3: {{ include "nexus-platform.minioEndpoint" . }}
+
+═══════════════════════════════════════════════════════════════
+
+📚 NEXT STEPS:
+
+1. Wait for all pods to be ready:
+   kubectl wait --for=condition=ready pod -l app.kubernetes.io/instance={{ .Release.Name }} -n {{ .Release.Namespace }} --timeout=300s
+
+2. Verify Kafka topics created:
+   kubectl exec -n {{ .Release.Namespace }} {{ include "nexus-platform.fullname" . }}-kafka-0 -- kafka-topics --list --bootstrap-server localhost:9092
+
+3. Check Flink jobs submitted:
+   kubectl logs -n {{ .Release.Namespace }} -l app.kubernetes.io/component=flink-jobmanager
+
+4. Ingest test data:
+   See: https://github.com/nexusobserver/nexus-platform/blob/main/docs/QUICKSTART.md
+
+5. Query events via API:
+   curl http://localhost:8080/api/v1/events?tenant_id=your-tenant&limit=10
+
+═══════════════════════════════════════════════════════════════
+
+🔧 TROUBLESHOOTING:
+
+View release status:
+  helm status {{ .Release.Name }} -n {{ .Release.Namespace }}
+
+Upgrade with new values:
+  helm upgrade {{ .Release.Name }} nexus-platform/nexus-platform -n {{ .Release.Namespace }} -f your-values.yaml
+
+Rollback to previous version:
+  helm rollback {{ .Release.Name }} -n {{ .Release.Namespace }}
+
+Debug failed pods:
+  kubectl describe pod -n {{ .Release.Namespace }} <pod-name>
+  kubectl logs -n {{ .Release.Namespace }} <pod-name> --previous
+
+═══════════════════════════════════════════════════════════════
+
+📖 DOCUMENTATION:
+
+- Architecture: https://docs.nexusobserver.com/architecture
+- API Reference: https://docs.nexusobserver.com/api
+- Operations Guide: https://docs.nexusobserver.com/operations
+- Troubleshooting: https://docs.nexusobserver.com/troubleshooting
+
+═══════════════════════════════════════════════════════════════
+
+Happy Observing! 🎯
+
+For support, visit: https://github.com/nexusobserver/nexus-platform/issues

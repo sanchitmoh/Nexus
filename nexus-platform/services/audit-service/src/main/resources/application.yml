@@ -1,0 +1,45 @@
+server:
+  port: 8088
+
+spring:
+  application:
+    name: audit-service
+  main:
+    banner-mode: "off"
+  datasource:
+    url: ${POSTGRES_URL:jdbc:postgresql://localhost:5432/nexus}
+    username: ${POSTGRES_USER:nexus_dev}
+    password: ${POSTGRES_PASSWORD:nexus_dev}
+  flyway:
+    enabled: false
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      auto-offset-reset: earliest
+
+nexus:
+  audit:
+    # Backend selection: postgres | fabric
+    # Change via: NEXUS_AUDIT_BACKEND=fabric
+    backend: ${NEXUS_AUDIT_BACKEND:postgres}
+    
+    # Fabric configuration (only used when backend=fabric)
+    fabric:
+      channel-name: ${FABRIC_CHANNEL_NAME:audit-channel}
+      chaincode-name: ${FABRIC_CHAINCODE_NAME:audit-ledger}
+      connection-profile: ${FABRIC_CONNECTION_PROFILE:/config/fabric/connection-profile.yaml}
+      wallet-path: ${FABRIC_WALLET_PATH:/config/fabric/wallet}
+      msp-id: ${FABRIC_MSP_ID:Org1MSP}
+  
+  kafka:
+    topics:
+      incident-events: incident.events
+      alert-events: alert.events
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus

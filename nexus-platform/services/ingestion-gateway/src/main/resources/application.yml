@@ -1,0 +1,79 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: ingestion-gateway
+  main:
+    banner-mode: "off"
+  threads:
+    virtual:
+      enabled: true
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      retries: 5
+      compression-type: zstd
+      properties:
+        linger.ms: 10
+        batch.size: 65536
+        max.in.flight.requests.per.connection: 1
+  datasource:
+    url: ${POSTGRES_JDBC_URL:jdbc:postgresql://localhost:5432/nexus}
+    username: ${POSTGRES_USER:nexus}
+    password: ${POSTGRES_PASSWORD:nexus_dev}
+  flyway:
+    enabled: true
+    validate-on-migrate: true
+    locations: classpath:db/migration
+
+nexus:
+  grpc:
+    enabled: true
+    port: ${NEXUS_GRPC_PORT:4317}
+  redis:
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    username: ${REDIS_USERNAME:}
+    password: ${REDIS_PASSWORD:}
+    ssl: ${REDIS_SSL:false}
+  rate-limit:
+    default-rps: ${NEXUS_DEFAULT_RPS:10000}
+    burst-multiplier: 2
+  bloom:
+    expected-insertions: 1000000
+    fpp: 0.001
+  clickhouse:
+    jdbc-url: ${CLICKHOUSE_JDBC_URL:jdbc:clickhouse://localhost:8123/nexus}
+  kafka:
+    schema-registry-url: ${SCHEMA_REGISTRY_URL:http://localhost:8081}
+    auto-register-schemas: ${SCHEMA_REGISTRY_AUTO_REGISTER:true}
+    topics:
+      traces: raw.traces
+      metrics: raw.metrics
+      logs: raw.logs
+      traces-dlq: raw.traces.dlq
+      metrics-dlq: raw.metrics.dlq
+      logs-dlq: raw.logs.dlq
+    routing:
+      traces-partitions: 128
+      metrics-partitions: 64
+      logs-partitions: 64
+      traces-dlq-partitions: 16
+      metrics-dlq-partitions: 8
+      logs-dlq-partitions: 8
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}

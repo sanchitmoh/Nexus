@@ -1,0 +1,568 @@
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--accent:#1D9E75;--accent2:#7F77DD;--accent3:#EF9F27;--accent4:#D85A30}
+body{font-family:var(--font-sans,sans-serif);color:var(--color-text-primary)}
+.hero{padding:2rem 0 1.5rem;border-bottom:0.5px solid var(--color-border-tertiary)}
+.hero-badge{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;background:var(--color-background-info);color:var(--color-text-info);border-radius:4px;padding:3px 10px;margin-bottom:12px}
+.hero h1{font-size:28px;font-weight:500;line-height:1.2;margin-bottom:8px}
+.hero h1 span{color:var(--accent)}
+.hero p{font-size:14px;color:var(--color-text-secondary);max-width:640px;line-height:1.6}
+.meta-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.meta-chip{font-size:12px;padding:4px 10px;border-radius:4px;border:0.5px solid var(--color-border-secondary);color:var(--color-text-secondary)}
+.meta-chip.hot{background:var(--color-background-success);color:var(--color-text-success);border-color:transparent}
+.meta-chip.pro{background:var(--color-background-warning);color:var(--color-text-warning);border-color:transparent}
+.meta-chip.hard{background:var(--color-background-danger);color:var(--color-text-danger);border-color:transparent}
+
+.sections{display:flex;flex-direction:column;gap:0}
+.sec{border-bottom:0.5px solid var(--color-border-tertiary);padding:1.25rem 0}
+.sec-header{display:flex;align-items:center;gap:10px;cursor:pointer;user-select:none}
+.sec-header:hover .sec-title{color:var(--accent)}
+.sec-num{font-size:11px;font-weight:500;min-width:22px;color:var(--color-text-tertiary);font-variant-numeric:tabular-nums}
+.sec-title{font-size:15px;font-weight:500;flex:1}
+.sec-icon{font-size:16px;color:var(--color-text-tertiary);transition:transform .2s}
+.sec-icon.open{transform:rotate(180deg)}
+.sec-body{padding-top:12px;font-size:13px;line-height:1.7;color:var(--color-text-secondary);display:none}
+.sec-body.open{display:block}
+
+.tag-grid{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tag{font-size:11px;padding:3px 8px;border-radius:4px;font-weight:500}
+.tag.blue{background:#E6F1FB;color:#0C447C}
+.tag.teal{background:#E1F5EE;color:#085041}
+.tag.amber{background:#FAEEDA;color:#633806}
+.tag.coral{background:#FAECE7;color:#712B13}
+.tag.purple{background:#EEEDFE;color:#3C3489}
+.tag.gray{background:#F1EFE8;color:#444441}
+@media(prefers-color-scheme:dark){
+.tag.blue{background:#042C53;color:#B5D4F4}
+.tag.teal{background:#04342C;color:#9FE1CB}
+.tag.amber{background:#412402;color:#FAC775}
+.tag.coral{background:#4A1B0C;color:#F5C4B3}
+.tag.purple{background:#26215C;color:#CECBF6}
+.tag.gray{background:#2C2C2A;color:#D3D1C7}
+}
+
+.two-col{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
+.info-card{background:var(--color-background-secondary);border-radius:var(--border-radius-md);padding:10px 12px}
+.info-card .label{font-size:11px;color:var(--color-text-tertiary);font-weight:500;text-transform:uppercase;letter-spacing:.06em;margin-bottom:4px}
+.info-card .val{font-size:13px;color:var(--color-text-primary);font-weight:500}
+.info-card .val small{font-weight:400;color:var(--color-text-secondary);font-size:12px}
+
+.timeline{margin-top:10px;display:flex;flex-direction:column;gap:0}
+.tl-item{display:flex;gap:12px;padding:8px 0;border-bottom:0.5px solid var(--color-border-tertiary)}
+.tl-item:last-child{border-bottom:none}
+.tl-dot{width:8px;height:8px;border-radius:50%;margin-top:5px;flex-shrink:0}
+.tl-dot.g{background:var(--accent)}
+.tl-dot.a{background:var(--accent3)}
+.tl-dot.p{background:var(--accent2)}
+.tl-dot.r{background:var(--accent4)}
+.tl-content .wk{font-size:11px;font-weight:500;color:var(--color-text-tertiary);margin-bottom:2px}
+.tl-content .task{font-size:13px;color:var(--color-text-primary);font-weight:500}
+.tl-content .sub{font-size:12px;color:var(--color-text-secondary)}
+
+.impact-row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-top:8px}
+.impact-card{border-radius:var(--border-radius-md);padding:12px;border:0.5px solid var(--color-border-tertiary);background:var(--color-background-primary)}
+.impact-card .ic-label{font-size:11px;color:var(--color-text-tertiary);font-weight:500;margin-bottom:4px}
+.impact-card .ic-val{font-size:20px;font-weight:500}
+.impact-card.g .ic-val{color:var(--accent)}
+.impact-card.p .ic-val{color:var(--accent2)}
+.impact-card.a .ic-val{color:var(--accent3)}
+
+.expand-all{font-size:12px;color:var(--color-text-tertiary);cursor:pointer;padding:8px 0;text-align:right;margin-bottom:4px}
+.expand-all:hover{color:var(--accent)}
+
+.arch-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:8px}
+.arch-leg-item{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--color-text-secondary)}
+.arch-dot{width:10px;height:10px;border-radius:2px}
+</style>
+
+<div class="hero">
+  <div class="hero-badge"><i class="ti ti-radar-2" aria-hidden="true"></i>Industry-Grade Project</div>
+  <h1>NexusObserver — <span>Distributed AI-Powered</span><br>Observability & Anomaly Intelligence Platform</h1>
+  <p>A production-grade, horizontally scalable observability engine that ingests billions of telemetry signals in real time, performs intelligent root-cause analysis using multi-agent LLMs, enforces zero-trust security, and delivers sub-100ms alert latency — the kind of system Datadog, Grafana, and Cloudflare build internally.</p>
+  <div class="meta-row">
+    <span class="meta-chip hot">High Resume Impact</span>
+    <span class="meta-chip pro">Senior-Level Complexity</span>
+    <span class="meta-chip hard">Expert Difficulty</span>
+    <span class="meta-chip">Java 21 + Spring Boot 3</span>
+    <span class="meta-chip">Kafka + Redis + Flink</span>
+    <span class="meta-chip">Multi-Agent LLM</span>
+    <span class="meta-chip">gRPC + WebSockets</span>
+    <span class="meta-chip">Zero-Trust</span>
+    <span class="meta-chip">WASM Smart Contracts</span>
+  </div>
+</div>
+
+<div class="expand-all" onclick="toggleAll()">Expand all sections ↓</div>
+
+<div class="sections">
+
+<!-- 1. Problem Statement -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">01</span>
+    <span class="sec-title">Problem Statement</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    Modern microservice architectures generate terabytes of logs, metrics, and traces daily. Traditional rule-based monitoring (Prometheus, Nagios) fails at detecting subtle, multi-signal anomalies that only emerge when dozens of services misbehave in concert. Existing SaaS tools like Datadog charge prohibitively (often $50K+/month at scale) and create vendor lock-in. Engineering teams lack a self-hosted, AI-native, open-architecture platform that can:<br><br>
+    &bull; Ingest 10M+ telemetry events/second with sub-second latency<br>
+    &bull; Perform real-time causal inference across correlated signals<br>
+    &bull; Automatically generate remediation runbooks using LLMs<br>
+    &bull; Audit every alert decision on an immutable ledger<br>
+    &bull; Enforce zero-trust access to sensitive telemetry data<br><br>
+    NexusObserver fills this gap — a distributed, AI-augmented observability backbone built on battle-tested CS fundamentals.
+  </div>
+</div>
+
+<!-- 2. Why Industry Needs It -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">02</span>
+    <span class="sec-title">Why the Industry Needs It</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    <div class="two-col">
+      <div class="info-card"><div class="label">Observability market</div><div class="val">$5.1B by 2028 <small>growing 11% CAGR</small></div></div>
+      <div class="info-card"><div class="label">Datadog avg bill</div><div class="val">$48K/year <small>per 50-host team</small></div></div>
+      <div class="info-card"><div class="label">MTTD industry avg</div><div class="val">197 min <small>mean time to detect</small></div></div>
+      <div class="info-card"><div class="label">Cost of downtime</div><div class="val">$5,600/min <small>enterprise average</small></div></div>
+    </div>
+    <br>
+    Teams migrating from monoliths to microservices face a 10× increase in observable signals with no proportional increase in engineer bandwidth. AI-native root-cause analysis can cut MTTD by 80%. No open-source project currently combines stream processing, vector-based anomaly detection, LLM agents, and blockchain audit trails in one coherent platform.
+  </div>
+</div>
+
+<!-- 3. Real Companies -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">03</span>
+    <span class="sec-title">Real Companies Solving Similar Problems</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    <div class="tag-grid">
+      <span class="tag blue">Datadog — APM + anomaly detection</span>
+      <span class="tag teal">Grafana Labs — OSS observability stack</span>
+      <span class="tag purple">SigNoz — OTel-native APM</span>
+      <span class="tag amber">Cloudflare — edge telemetry + ClickHouse</span>
+      <span class="tag coral">Netflix (Mantis) — stream processing</span>
+      <span class="tag gray">Uber (M3/Peloton) — metrics at scale</span>
+      <span class="tag blue">LinkedIn (Kafka origin) — event backbone</span>
+      <span class="tag teal">OpenObserve — Rust-based OSS Datadog alt</span>
+      <span class="tag purple">Honeycomb.io — high-cardinality tracing</span>
+      <span class="tag amber">New Relic — AI Ops integration</span>
+    </div>
+    <br>
+    NexusObserver combines what each does best: Kafka-scale ingestion, OTel compatibility, vector-search anomaly detection, and LLM runbook generation — in a single open-architecture Java/Spring platform.
+  </div>
+</div>
+
+<!-- 4. Architecture -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">04</span>
+    <span class="sec-title">Architecture Diagram Explanation</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    <strong style="font-size:13px;color:var(--color-text-primary)">7-Layer Architecture</strong><br><br>
+    <b>Layer 1 — Ingestion Gateway</b><br>
+    OpenTelemetry Collector receives metrics, traces, logs via gRPC/HTTP2. Rate-limited using token bucket (Redis). Consistent hashing routes tenant signals to dedicated Kafka partitions. Bloom filter deduplicates duplicate spans at edge (sub-millisecond).<br><br>
+    <b>Layer 2 — Stream Processing Core</b><br>
+    Apache Flink (Java) runs 3 parallel pipelines: (a) time-window aggregation using sliding windows + min-heaps, (b) anomaly detection using HNSW-indexed vector embeddings in Redis/Milvus, (c) correlation engine using Aho-Corasick trie for pattern matching across logs.<br><br>
+    <b>Layer 3 — Intelligent Alert Engine</b><br>
+    Spring Boot service with Virtual Threads (Java 21). Runs CQRS: writes go to Kafka → ClickHouse via event sourcing, reads via materialized views. Priority queue (min-heap) ranks alerts by severity × blast radius.<br><br>
+    <b>Layer 4 — AI Agent Orchestrator</b><br>
+    Multi-agent LLM system (Python/FastAPI): Investigator Agent queries vector DB + ClickHouse, Hypothesis Agent runs chain-of-thought reasoning, Remediation Agent generates runbooks using RAG over past incidents. Agents communicate via internal gRPC mesh.<br><br>
+    <b>Layer 5 — Knowledge Graph</b><br>
+    Neo4j graph stores service dependency topology. Dijkstra + BFS traversal for blast-radius calculation. Graph updated in real time via Kafka consumers. Used to prioritize alerts based on downstream impact.<br><br>
+    <b>Layer 6 — Zero-Trust Security Plane</b><br>
+    mTLS between all services (Envoy sidecar). OAuth2 + JWT with short-lived tokens. SPIFFE/SPIRE workload identity. All API calls go through OPA (Open Policy Agent) for ABAC. Secrets in HashiCorp Vault.<br><br>
+    <b>Layer 7 — Blockchain Audit Trail (WASM)</b><br>
+    Hyperledger Fabric smart contracts record every alert decision, runbook generation, and config change. Immutable audit log queryable via GraphQL. Enables compliance (SOC2, PCI-DSS) and forensic investigation.
+    <div class="arch-legend">
+      <div class="arch-leg-item"><div class="arch-dot" style="background:var(--accent)"></div>Data path</div>
+      <div class="arch-leg-item"><div class="arch-dot" style="background:var(--accent2)"></div>AI/ML path</div>
+      <div class="arch-leg-item"><div class="arch-dot" style="background:var(--accent3)"></div>Security plane</div>
+      <div class="arch-leg-item"><div class="arch-dot" style="background:var(--accent4)"></div>Audit/Blockchain</div>
+    </div>
+  </div>
+</div>
+
+<!-- 5. Data Structures -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">05</span>
+    <span class="sec-title">Core Data Structures Used</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    <div class="tag-grid">
+      <span class="tag blue">HNSW graph — vector ANN search for anomalies</span>
+      <span class="tag teal">Min-heap — alert priority queue by severity</span>
+      <span class="tag purple">Bloom filter — duplicate span deduplication at edge</span>
+      <span class="tag amber">Aho-Corasick trie — multi-pattern log matching</span>
+      <span class="tag coral">Skip list — time-series ordered event buffer</span>
+      <span class="tag gray">Consistent hash ring — tenant-to-partition routing</span>
+      <span class="tag blue">B+ tree — ClickHouse columnar index</span>
+      <span class="tag teal">DAG — service dependency graph in Neo4j</span>
+      <span class="tag purple">Segment tree — range queries on time-series metrics</span>
+      <span class="tag amber">Count-Min sketch — cardinality estimation at ingest</span>
+      <span class="tag coral">LSM tree — underlying storage in RocksDB/ClickHouse</span>
+      <span class="tag gray">Merkle tree — blockchain block integrity verification</span>
+    </div>
+  </div>
+</div>
+
+<!-- 6. Distributed Systems -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">06</span>
+    <span class="sec-title">Distributed Systems Concepts Used</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    <div class="tag-grid">
+      <span class="tag blue">Raft consensus — Kafka controller leader election</span>
+      <span class="tag teal">CQRS + Event Sourcing — alert command/query separation</span>
+      <span class="tag purple">Consistent hashing — stateless horizontal scaling</span>
+      <span class="tag amber">Circuit breaker — AI agent fault tolerance</span>
+      <span class="tag coral">Saga pattern — distributed alert lifecycle management</span>
+      <span class="tag gray">Two-phase commit — cross-service audit writes</span>
+      <span class="tag blue">Gossip protocol — cluster health propagation</span>
+      <span class="tag teal">Backpressure — Reactor/Flink flow control</span>
+      <span class="tag purple">Shard-nothing architecture — horizontal partitioning</span>
+      <span class="tag amber">Distributed rate limiting — Redis token bucket</span>
+      <span class="tag coral">CAP-aware design — AP for ingestion, CP for audit</span>
+      <span class="tag gray">Multi-region replication — active-passive DR</span>
+    </div>
+  </div>
+</div>
+
+<!-- 7. Networking -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">07</span>
+    <span class="sec-title">Networking Concepts Used</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    <div class="tag-grid">
+      <span class="tag blue">gRPC + HTTP/2 — OTel ingestion + inter-service</span>
+      <span class="tag teal">WebSocket — real-time alert push to dashboard</span>
+      <span class="tag purple">mTLS everywhere — Envoy service mesh</span>
+      <span class="tag amber">QUIC/HTTP/3 — mobile SDK telemetry collection</span>
+      <span class="tag coral">TCP keepalive tuning — Kafka producer optimization</span>
+      <span class="tag gray">DNS-based service discovery — Consul/K8s CoreDNS</span>
+      <span class="tag blue">Protocol Buffers — zero-copy serialization</span>
+      <span class="tag teal">Network namespace isolation — Kubernetes CNI</span>
+      <span class="tag purple">Load shedding — Envoy rate limiting at L7</span>
+      <span class="tag amber">Backoff with jitter — retry storm prevention</span>
+    </div>
+  </div>
+</div>
+
+<!-- 8. Security -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">08</span>
+    <span class="sec-title">Security Considerations</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    <b>Zero-Trust Architecture:</b> No implicit trust between services. Every request authenticated via SPIFFE workload identity + mTLS. RBAC enforced at API gateway, ABAC enforced by OPA for fine-grained telemetry access control.<br><br>
+    <b>Data Security:</b> Telemetry data encrypted at rest (AES-256 via Vault Transit engine) and in transit (TLS 1.3). PII scrubbing pipeline using regex + NER model before storage. Tenant isolation enforced at Kafka partition level and ClickHouse row policies.<br><br>
+    <b>Auth:</b> OAuth2 + PKCE for human users, client credentials for services. Short-lived JWTs (15min) + refresh tokens. MFA enforced for admin operations.<br><br>
+    <b>Threat Detection:</b> Anomaly detection on the platform's own access logs (meta-monitoring). Rate limiting + IP reputation scoring at ingestion gateway. Automated threat response via OPA policy engine.<br><br>
+    <b>Compliance:</b> Immutable audit trail on Hyperledger Fabric enables SOC2 Type II, PCI-DSS compliance reporting. GDPR right-to-erasure via Kafka compaction + ClickHouse TTL.
+  </div>
+</div>
+
+<!-- 9. AI/LLM -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">09</span>
+    <span class="sec-title">AI / LLM Opportunities</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    <div class="tag-grid">
+      <span class="tag purple">Multi-agent system — Investigator + Hypothesis + Remediation agents</span>
+      <span class="tag teal">RAG pipeline — runbooks + past incidents as vector knowledge base</span>
+      <span class="tag blue">Embedding anomaly detection — cosine similarity on trace embeddings</span>
+      <span class="tag amber">LLM-generated SLO explanations — natural language alert descriptions</span>
+      <span class="tag coral">Prompt chaining — 3-step root cause analysis workflow</span>
+      <span class="tag gray">Milvus / pgvector — vector store for telemetry embeddings</span>
+      <span class="tag purple">FineTuned classifier — log severity classification (BERT-based)</span>
+      <span class="tag teal">Agent memory — short-term incident context via Redis, long-term via vector DB</span>
+    </div>
+    <br>
+    The Investigator Agent uses function calling to query ClickHouse + Neo4j, the Hypothesis Agent reasons over the graph path to root cause, and the Remediation Agent generates step-by-step runbooks grounded in real past resolutions via RAG.
+  </div>
+</div>
+
+<!-- 10. Scalability -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">10</span>
+    <span class="sec-title">Scalability Strategy</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    <div class="two-col">
+      <div class="info-card"><div class="label">Ingestion target</div><div class="val">10M events/sec <small>Kafka partitioned</small></div></div>
+      <div class="info-card"><div class="label">Alert latency</div><div class="val">&lt;100ms P99 <small>end-to-end</small></div></div>
+      <div class="info-card"><div class="label">Storage tier</div><div class="val">ClickHouse + S3 <small>hot/warm/cold</small></div></div>
+      <div class="info-card"><div class="label">Horizontal scale</div><div class="val">Stateless pods <small>Kubernetes HPA</small></div></div>
+    </div>
+    <br>
+    <b>Write path:</b> Kafka (128 partitions, 3 replicas) → Flink (100 parallel slots) → ClickHouse (sharded by tenant_id + time_bucket). Ingest gateway is fully stateless, scaled by HPA on CPU + queue depth.<br><br>
+    <b>Read path:</b> Redis cache (TTL-based) for hot aggregates, ClickHouse materialized views for precomputed rollups, columnar scans for ad-hoc queries. CQRS separates read replicas completely.<br><br>
+    <b>AI path:</b> LLM agents run as async CompletableFuture chains with Java 21 Virtual Threads. Agent pool auto-scales based on pending alert queue depth. LLM calls cached by prompt hash (Redis) to avoid redundant inference.<br><br>
+    <b>Sharding strategy:</b> Consistent hashing on tenant_id across Kafka partitions. ClickHouse sharding on (tenant_id, date) compound key. Neo4j graph DB sharded by cluster region.
+  </div>
+</div>
+
+<!-- 11. Blockchain -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">11</span>
+    <span class="sec-title">Blockchain Opportunities</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    <b>Hyperledger Fabric Smart Contracts (WASM):</b><br><br>
+    &bull; Every alert decision (trigger, suppress, escalate) written as an immutable transaction. Hash of alert payload stored on-chain; full payload in IPFS.<br>
+    &bull; Runbook generation events signed by LLM agent identity, stored on-chain for auditability.<br>
+    &bull; SLA breach events trigger automatic smart contract execution — notifies stakeholders, logs penalty data.<br>
+    &bull; Multi-org channel for enterprise customers: each customer node can independently verify alert history without trusting the platform operator.<br>
+    &bull; PBFT consensus for the audit chain — well-suited to the closed consortium model.<br><br>
+    <b>Token-incentivized community rules:</b> (optional extension) Allow the community to propose and vote on anomaly detection rules, with contributions rewarded via governance tokens on a sidechain.
+  </div>
+</div>
+
+<!-- 12. Tech Stack -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">12</span>
+    <span class="sec-title">Technology Stack</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    <div class="tag-grid">
+      <span class="tag blue">Java 21 + Spring Boot 3 — core services</span>
+      <span class="tag blue">Virtual Threads — high-concurrency alert engine</span>
+      <span class="tag blue">Spring WebFlux + Reactor — reactive ingest pipeline</span>
+      <span class="tag teal">Apache Kafka — event backbone</span>
+      <span class="tag teal">Apache Flink (Java) — stream processing</span>
+      <span class="tag teal">ClickHouse — columnar telemetry store</span>
+      <span class="tag teal">Redis 7 — cache + rate limiting + pub/sub</span>
+      <span class="tag teal">Neo4j — service dependency graph</span>
+      <span class="tag purple">Python + FastAPI — LLM agent orchestrator</span>
+      <span class="tag purple">LangChain4j — Java-native LLM agent framework</span>
+      <span class="tag purple">Milvus / pgvector — vector embeddings store</span>
+      <span class="tag amber">gRPC + Protobuf — inter-service comms</span>
+      <span class="tag amber">Envoy + Istio — service mesh + mTLS</span>
+      <span class="tag amber">HashiCorp Vault — secret management</span>
+      <span class="tag amber">OPA — policy engine</span>
+      <span class="tag coral">Hyperledger Fabric — blockchain audit chain</span>
+      <span class="tag coral">IPFS — off-chain payload storage</span>
+      <span class="tag gray">Kubernetes + Helm — orchestration</span>
+      <span class="tag gray">OpenTelemetry SDK — instrumentation</span>
+      <span class="tag gray">Prometheus + Grafana — platform self-monitoring</span>
+      <span class="tag gray">Docker + Testcontainers — dev + test environment</span>
+    </div>
+  </div>
+</div>
+
+<!-- 13. System Design Components -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">13</span>
+    <span class="sec-title">System Design Components</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    <b>Core Microservices:</b><br>
+    &bull; <code style="font-size:12px">ingestion-gateway</code> — OTel collector + rate limiter + Bloom filter (Java/Spring)<br>
+    &bull; <code style="font-size:12px">stream-processor</code> — Flink jobs: windowing, aggregation, anomaly scoring<br>
+    &bull; <code style="font-size:12px">alert-engine</code> — CQRS service, priority queue, SLO evaluator<br>
+    &bull; <code style="font-size:12px">graph-service</code> — Neo4j service, blast radius calculator, topology API<br>
+    &bull; <code style="font-size:12px">ai-orchestrator</code> — Python multi-agent LLM system, RAG pipeline<br>
+    &bull; <code style="font-size:12px">vector-indexer</code> — embedding generation + HNSW index management<br>
+    &bull; <code style="font-size:12px">audit-chain</code> — Hyperledger Fabric connector, event signer<br>
+    &bull; <code style="font-size:12px">auth-service</code> — OAuth2 server, JWT issuer, SPIFFE registration<br>
+    &bull; <code style="font-size:12px">query-api</code> — GraphQL + REST gateway, ClickHouse query interface<br>
+    &bull; <code style="font-size:12px">notification-service</code> — WebSocket push + PagerDuty/Slack integration<br><br>
+    <b>Data Flows:</b><br>
+    Telemetry → OTel Collector → Kafka → [Flink Pipeline A: aggregation | Flink Pipeline B: anomaly | Flink Pipeline C: log pattern] → Alert Engine → AI Orchestrator → Runbook → Blockchain Audit + Notification
+  </div>
+</div>
+
+<!-- 14. Complexity -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">14</span>
+    <span class="sec-title">Complexity Level</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    <div class="impact-row">
+      <div class="impact-card g"><div class="ic-label">Overall</div><div class="ic-val">Expert</div></div>
+      <div class="impact-card p"><div class="ic-label">Architecture</div><div class="ic-val">10 / 10</div></div>
+      <div class="impact-card a"><div class="ic-label">CS Depth</div><div class="ic-val">9 / 10</div></div>
+    </div>
+    <br>
+    This project requires senior-level understanding of distributed systems, stream processing, concurrent programming with Virtual Threads + Reactor, vector databases, and multi-agent AI. It is intentionally designed to be built incrementally — the core MVP (Kafka + Flink + ClickHouse + basic alert engine) is achievable in ~8 weeks. Each layer adds complexity.
+  </div>
+</div>
+
+<!-- 15. Resume Impact -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">15</span>
+    <span class="sec-title">Resume Impact</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    <div class="tag-grid">
+      <span class="tag teal">Kafka — top keyword for backend/distributed roles</span>
+      <span class="tag blue">Spring Boot + Java 21 — core Java stack requirement</span>
+      <span class="tag purple">LLM / Multi-agent — highest-demand AI skill in 2025</span>
+      <span class="tag amber">gRPC + Protobuf — SDE-2/3 differentiator</span>
+      <span class="tag coral">Vector databases — Milvus/pgvector exploding in demand</span>
+      <span class="tag gray">Kubernetes — every cloud-native JD requires it</span>
+      <span class="tag blue">ClickHouse — used by Uber, Cloudflare, Yandex</span>
+      <span class="tag teal">Zero-trust / OPA — security-conscious backend signal</span>
+      <span class="tag purple">Blockchain audit — unique differentiator, rare on fresher CVs</span>
+    </div>
+    <br>
+    <b>Bullet you can write:</b> "Built NexusObserver — a distributed observability platform processing 10M telemetry events/sec using Kafka, Apache Flink, ClickHouse, and a multi-agent LLM system with RAG-powered runbook generation, deployed on Kubernetes with zero-trust mTLS security and an immutable Hyperledger Fabric audit trail."
+  </div>
+</div>
+
+<!-- 16. Interview Value -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">16</span>
+    <span class="sec-title">Interview Value</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    This project creates rich material for every interview type:<br><br>
+    <b>System Design:</b> "Design a distributed metrics pipeline" → walk through your exact Kafka → Flink → ClickHouse → Alert Engine architecture with real numbers.<br><br>
+    <b>DSA:</b> Explain HNSW for ANN search, Bloom filter for deduplication, min-heap for alert prioritization, Aho-Corasick for log pattern matching — all with real implementation context.<br><br>
+    <b>Concurrency:</b> Virtual Threads (Project Loom) + CompletableFuture chaining + Reactor backpressure — directly maps to Java concurrency interview questions.<br><br>
+    <b>Distributed Systems:</b> CAP theorem trade-offs (AP ingest vs CP audit), consistent hashing, Raft leader election in Kafka, saga pattern for alert lifecycle.<br><br>
+    <b>AI/LLM:</b> RAG architecture, embedding-based anomaly detection, multi-agent orchestration — hot topic at FAANG and product companies alike.<br><br>
+    <b>Security:</b> mTLS, OAuth2, SPIFFE, OPA ABAC — covers security round questions completely.
+  </div>
+</div>
+
+<!-- 17. Future Extensions -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">17</span>
+    <span class="sec-title">Future Extensions</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    <div class="tag-grid">
+      <span class="tag blue">eBPF-based kernel telemetry — zero-instrumentation tracing</span>
+      <span class="tag teal">Auto-remediation executor — LLM-driven incident response</span>
+      <span class="tag purple">Federated learning — cross-tenant anomaly model training</span>
+      <span class="tag amber">WASM plugin system — user-defined alert rules at edge</span>
+      <span class="tag coral">Continuous profiling — Parca/Pyroscope integration</span>
+      <span class="tag gray">Cost attribution engine — telemetry → infra cost mapping</span>
+      <span class="tag blue">Chaos engineering module — fault injection + resilience scoring</span>
+      <span class="tag teal">Multi-cloud telemetry aggregation — AWS + GCP + OCI unified view</span>
+    </div>
+  </div>
+</div>
+
+<!-- 18. Timeline -->
+<div class="sec">
+  <div class="sec-header" onclick="toggle(this)">
+    <span class="sec-num">18</span>
+    <span class="sec-title">Estimated Development Timeline</span>
+    <i class="ti ti-chevron-down sec-icon" aria-hidden="true"></i>
+  </div>
+  <div class="sec-body">
+    <div class="timeline">
+      <div class="tl-item">
+        <div class="tl-dot g"></div>
+        <div class="tl-content">
+          <div class="wk">Weeks 1–3 — Foundation</div>
+          <div class="task">MVP Ingestion Pipeline</div>
+          <div class="sub">Kafka setup, OTel collector, Spring Boot ingestion gateway, Bloom filter deduplication, basic ClickHouse schema</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-dot g"></div>
+        <div class="tl-content">
+          <div class="wk">Weeks 4–6 — Stream Core</div>
+          <div class="task">Flink Processing Pipelines</div>
+          <div class="sub">3 parallel Flink jobs (aggregation, anomaly, log pattern), sliding window ops, min-heap alert queue, CQRS + event sourcing</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-dot a"></div>
+        <div class="tl-content">
+          <div class="wk">Weeks 7–9 — Intelligence Layer</div>
+          <div class="task">AI Agent Orchestrator + Vector Search</div>
+          <div class="sub">Milvus setup, embedding pipeline, multi-agent LLM system (LangChain4j), RAG over past incidents, runbook generation</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-dot a"></div>
+        <div class="tl-content">
+          <div class="wk">Weeks 10–12 — Graph + Security</div>
+          <div class="task">Neo4j Topology + Zero-Trust</div>
+          <div class="sub">Service dependency graph, blast radius algorithm, mTLS via Envoy, OPA policy engine, Vault integration, OAuth2 server</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-dot p"></div>
+        <div class="tl-content">
+          <div class="wk">Weeks 13–15 — Blockchain Audit</div>
+          <div class="task">Hyperledger Fabric Integration</div>
+          <div class="sub">Smart contracts for alert audit, IPFS off-chain storage, GraphQL audit query API, compliance report generator</div>
+        </div>
+      </div>
+      <div class="tl-item">
+        <div class="tl-dot p"></div>
+        <div class="tl-content">
+          <div class="wk">Weeks 16–18 — Production Hardening</div>
+          <div class="task">K8s Deploy + Observability of NexusObserver itself</div>
+          <div class="sub">Helm charts, HPA + KEDA scaling, load testing (k6), chaos engineering, self-monitoring dashboard, documentation</div>
+        </div>
+      </div>
+    </div>
+    <br>
+    <div class="two-col">
+      <div class="info-card"><div class="label">Total timeline</div><div class="val">18 weeks <small>solo developer</small></div></div>
+      <div class="info-card"><div class="label">Minimum viable demo</div><div class="val">6 weeks <small>ingest + alert + AI</small></div></div>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<script>
+function toggle(header){
+  const body=header.nextElementSibling;
+  const icon=header.querySelector('.sec-icon');
+  const open=body.classList.toggle('open');
+  icon.classList.toggle('open',open);
+}
+function toggleAll(){
+  const bodies=document.querySelectorAll('.sec-body');
+  const icons=document.querySelectorAll('.sec-icon');
+  const anyOpen=[...bodies].some(b=>b.classList.contains('open'));
+  bodies.forEach(b=>b.classList.toggle('open',!anyOpen));
+  icons.forEach(i=>i.classList.toggle('open',!anyOpen));
+  document.querySelector('.expand-all').textContent=anyOpen?'Expand all sections ↓':'Collapse all sections ↑';
+}
+</script>

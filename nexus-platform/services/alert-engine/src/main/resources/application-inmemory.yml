@@ -1,0 +1,8 @@
+# Local/dev profile: run alert-engine with in-memory stores and no Postgres at all.
+# Disables JDBC autoconfiguration so the absence of a datasource is not an error.
+spring:
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
+      - org.springframework.boot.autoconfigure.jdbc.DataSourceTransactionManagerAutoConfiguration
+      - org.springframework.boot.autoconfigure.jdbc.JdbcTemplateAutoConfiguration

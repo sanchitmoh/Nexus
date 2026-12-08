@@ -1,0 +1,248 @@
+##############################################################################
+# Ingestion Gateway – local development stack
+#
+# Starts only the dependencies the ingestion-gateway needs:
+#   zookeeper, kafka, schema-registry, postgres, redis
+# Then builds and runs the ingestion-gateway itself.
+#
+# Usage:
+#   docker compose -f docker-compose.dev.yml up --build
+#   docker compose -f docker-compose.dev.yml down -v   # wipe volumes
+#
+# Port mapping (chosen to avoid host conflicts with EDB httpd on 8080):
+#   ingestion-gateway HTTP  → localhost:8085
+#   ingestion-gateway gRPC  → localhost:4317  (OTel default)
+#   Kafka                   → localhost:9092
+#   Schema Registry         → localhost:8081
+#   Postgres                → localhost:5433  (host 5432 may be taken by EDB)
+#   Redis                   → localhost:6379
+##############################################################################
+
+version: "3.9"
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+
+  # ── Infrastructure ────────────────────────────────────────────────────────
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.7.2
+    container_name: igw-zookeeper
+    restart: unless-stopped
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+      KAFKA_OPTS: "-Dzookeeper.4lw.commands.whitelist=ruok"
+    networks:
+      - igw-net
+    healthcheck:
+      test: ["CMD", "bash", "-c", "(echo ruok | nc -w 2 localhost 2181 | grep imok) || (exec 3<>/dev/tcp/localhost/2181 && echo ruok >&3 && grep -q imok <&3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    logging: *default-logging
+
+  kafka:
+    image: confluentinc/cp-kafka:7.7.2
+    container_name: igw-kafka
+    restart: unless-stopped
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_MESSAGE_MAX_BYTES: 10485760
+      KAFKA_LOG_RETENTION_HOURS: 168
+    ports:
+      - "9092:9092"
+    networks:
+      - igw-net
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:29092 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    logging: *default-logging
+
+  schema-registry:
+    image: confluentinc/cp-schema-registry:7.7.2
+    container_name: igw-schema-registry
+    restart: unless-stopped
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: kafka:29092
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_SCHEMA_COMPATIBILITY_LEVEL: BACKWARD_TRANSITIVE
+    ports:
+      - "8081:8081"
+    networks:
+      - igw-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/subjects >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    logging: *default-logging
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: igw-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nexus
+      POSTGRES_USER: nexus
+      POSTGRES_PASSWORD: nexus_dev
+      PGDATA: /var/lib/postgresql/data/pgdata
+    # Map to 5433 on the host to avoid conflict with any existing PostgreSQL on 5432
+    ports:
+      - "5433:5432"
+    volumes:
+      - igw_pgdata:/var/lib/postgresql/data
+    networks:
+      - igw-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexus -d nexus"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    logging: *default-logging
+
+  redis:
+    image: redis:7-alpine
+    container_name: igw-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    networks:
+      - igw-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    logging: *default-logging
+
+  # ── Topic initialisation ──────────────────────────────────────────────────
+
+  kafka-init:
+    image: confluentinc/cp-kafka:7.7.2
+    container_name: igw-kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        echo "Creating Kafka topics..."
+        kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic raw.traces         --partitions 128 --replication-factor 1
+        kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic raw.metrics        --partitions 64  --replication-factor 1
+        kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic raw.logs           --partitions 64  --replication-factor 1
+        kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic raw.traces.dlq     --partitions 16  --replication-factor 1
+        kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic raw.metrics.dlq    --partitions 8   --replication-factor 1
+        kafka-topics --bootstrap-server kafka:29092 --create --if-not-exists --topic raw.logs.dlq       --partitions 8   --replication-factor 1
+        echo "All topics created."
+    networks:
+      - igw-net
+    restart: "no"
+    logging: *default-logging
+
+  # ── Ingestion Gateway ─────────────────────────────────────────────────────
+
+  ingestion-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: nexus/ingestion-gateway:dev
+    container_name: igw-app
+    restart: unless-stopped
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+    environment:
+      # HTTP server — stays on 8080 inside the container
+      SERVER_PORT: 8080
+
+      # Kafka
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+
+      # Schema Registry
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+
+      # Postgres (Flyway)
+      POSTGRES_JDBC_URL: jdbc:postgresql://postgres:5432/nexus
+      POSTGRES_USER: nexus
+      POSTGRES_PASSWORD: nexus_dev
+
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+      # gRPC
+      NEXUS_GRPC_ENABLED: "true"
+      NEXUS_GRPC_PORT: 4317
+
+      # Rate limiting
+      NEXUS_DEFAULT_RPS: 10000
+
+      # Schema auto-registration
+      SCHEMA_REGISTRY_AUTO_REGISTER: "true"
+
+      # JVM tuning for containers
+      JAVA_TOOL_OPTIONS: >-
+        -XX:+UseZGC
+        -XX:MaxRAMPercentage=75.0
+        -Dspring.profiles.active=dev
+    ports:
+      # HTTP actuator → host:8085 (avoids conflict with httpd on 8080)
+      - "8085:8080"
+      # gRPC OTel → host:4317
+      - "4317:4317"
+    networks:
+      - igw-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:8080/actuator/health/liveness || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    logging: *default-logging
+
+volumes:
+  igw_pgdata:
+
+networks:
+  igw-net:
+    driver: bridge
+    name: igw-net

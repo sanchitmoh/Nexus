@@ -1,0 +1,659 @@
+version: "3.9"
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.7.2
+    container_name: nexus-zookeeper
+    restart: unless-stopped
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+      ZOOKEEPER_SYNC_LIMIT: 2
+      KAFKA_OPTS: "-Dzookeeper.4lw.commands.whitelist=ruok"
+    ports:
+      - "2181:2181"
+    volumes:
+      - nexus_zkdata:/var/lib/zookeeper/data
+      - nexus_zklog:/var/lib/zookeeper/log
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD-SHELL", "(echo ruok | nc -w 2 localhost 2181 | grep imok) || (bash -c 'exec 3<>/dev/tcp/localhost/2181 && echo ruok >&3 && grep -q imok <&3')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    logging: *default-logging
+
+  kafka:
+    image: confluentinc/cp-kafka:7.7.2
+    container_name: nexus-kafka
+    restart: unless-stopped
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_NUM_PARTITIONS: 128
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_MESSAGE_MAX_BYTES: 10485760
+    ports:
+      - "9092:9092"
+      - "29092:29092"
+    volumes:
+      - nexus_kafkadata:/var/lib/kafka/data
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:29092 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    logging: *default-logging
+
+  schema-registry:
+    image: confluentinc/cp-schema-registry:7.7.2
+    container_name: nexus-schema-registry
+    restart: unless-stopped
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: kafka:29092
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_SCHEMA_COMPATIBILITY_LEVEL: BACKWARD_TRANSITIVE
+    ports:
+      - "8081:8081"
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/subjects >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    logging: *default-logging
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: nexus-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nexus
+      POSTGRES_USER: nexus
+      POSTGRES_PASSWORD: nexus_dev
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - "5432:5432"
+    volumes:
+      - nexus_pgdata:/var/lib/postgresql/data
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nexus -d nexus"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    logging: *default-logging
+
+  redis:
+    image: redis:7-alpine
+    container_name: nexus-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - nexus_redisdata:/data
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    logging: *default-logging
+
+  kong:
+    image: kong/kong-gateway:3.8
+    container_name: nexus-kong
+    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_healthy
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/declarative/kong.yml
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_LISTEN: 0.0.0.0:8001
+      KONG_PROXY_LISTEN: 0.0.0.0:8000, 0.0.0.0:8443 ssl
+      KONG_LOG_LEVEL: info
+      KONG_PLUGINS: bundled,prometheus
+    volumes:
+      - ./gateway/kong.yml:/kong/declarative/kong.yml:ro
+    ports:
+      - "8000:8000"  # HTTP proxy
+      - "8443:8443"  # HTTPS proxy
+      - "8001:8001"  # Admin API
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    logging: *default-logging
+
+  minio:
+    image: minio/minio:latest
+    container_name: nexus-minio
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: nexus
+      MINIO_ROOT_PASSWORD: nexus_dev_secret
+    ports:
+      - "9001:9000"
+      - "9002:9001"
+    volumes:
+      - nexus_minio_data:/data
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/ready >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    logging: *default-logging
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: nexus-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        mc alias set nexus http://minio:9000 nexus nexus_dev_secret
+        mc mb --ignore-existing nexus/nexus-flink-checkpoints
+        mc mb --ignore-existing nexus/nexus-flink-savepoints
+    networks:
+      - nexus-net
+    restart: "no"
+    logging: *default-logging
+
+  milvus-etcd:
+    image: quay.io/coreos/etcd:v3.5.18
+    container_name: nexus-milvus-etcd
+    restart: unless-stopped
+    environment:
+      ETCD_AUTO_COMPACTION_MODE: revision
+      ETCD_AUTO_COMPACTION_RETENTION: "1000"
+      ETCD_QUOTA_BACKEND_BYTES: 4294967296
+      ETCD_SNAPSHOT_COUNT: "50000"
+    command:
+      - etcd
+      - --advertise-client-urls=http://127.0.0.1:2379
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --data-dir=/etcd
+    volumes:
+      - nexus_milvus_etcd:/etcd
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    logging: *default-logging
+
+  milvus-minio:
+    image: minio/minio:latest
+    container_name: nexus-milvus-minio
+    restart: unless-stopped
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin
+    volumes:
+      - nexus_milvus_minio:/data
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/ready >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    logging: *default-logging
+
+  milvus-standalone:
+    image: milvusdb/milvus:v2.5.0
+    container_name: nexus-milvus
+    restart: unless-stopped
+    command: ["milvus", "run", "standalone"]
+    depends_on:
+      milvus-etcd:
+        condition: service_healthy
+      milvus-minio:
+        condition: service_healthy
+    environment:
+      ETCD_ENDPOINTS: milvus-etcd:2379
+      MINIO_ADDRESS: milvus-minio:9000
+      MINIO_ACCESS_KEY_ID: minioadmin
+      MINIO_SECRET_ACCESS_KEY: minioadmin
+      COMMON_STORAGETYPE: minio
+    ports:
+      - "19530:19530"
+      - "9091:9091"
+    volumes:
+      - nexus_milvus_data:/var/lib/milvus
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9091/healthz >/dev/null || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 60s
+    logging: *default-logging
+
+  temporal:
+    image: temporalio/auto-setup:1.25.2
+    container_name: nexus-temporal
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: nexus
+      POSTGRES_PWD: nexus_dev
+      POSTGRES_SEEDS: postgres
+      DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/development-sql.yaml
+    ports:
+      - "7233:7233"
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD-SHELL", "temporal operator cluster health --address localhost:7233 >/dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 45s
+    logging: *default-logging
+
+  flagsmith:
+    image: flagsmith/flagsmith:latest
+    container_name: nexus-flagsmith
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://nexus:nexus_dev@postgres:5432/nexus
+      SECRET_KEY: nexus_flagsmith_dev_secret
+      DJANGO_ALLOWED_HOSTS: "*"
+      ENV: dev
+      DISABLE_INFLUXDB_FEATURES: "true"
+      ACCESS_LOG_LOCATION: /dev/null
+    ports:
+      - "8000:8000"
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health >/dev/null || exit 1"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 60s
+    logging: *default-logging
+
+  litellm-proxy:
+    build:
+      context: ./ai/litellm
+      dockerfile: Dockerfile
+    container_name: nexus-litellm-proxy
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://nexus:nexus_dev@postgres:5432/nexus
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY:-sk-nexus-dev}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OLLAMA_API_BASE: ${OLLAMA_API_BASE:-http://ollama:11434}
+    ports:
+      - "4000:4000"
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:4000/health/liveliness >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    logging: *default-logging
+
+  ai-orchestrator:
+    build:
+      context: .
+      dockerfile: ./ai/ai-orchestrator/Dockerfile
+    container_name: nexus-ai-orchestrator
+    restart: unless-stopped
+    command: ["api"]
+    depends_on:
+      temporal:
+        condition: service_healthy
+      litellm-proxy:
+        condition: service_healthy
+      milvus-standalone:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      flagsmith:
+        condition: service_started
+    environment:
+      AI_ORCHESTRATOR_TEMPORAL_ADDRESS: temporal:7233
+      AI_ORCHESTRATOR_TEMPORAL_TASK_QUEUE: ai-investigations
+      AI_ORCHESTRATOR_LITELLM_BASE_URL: http://litellm-proxy:4000
+      AI_ORCHESTRATOR_LITELLM_API_KEY: ${LITELLM_MASTER_KEY:-sk-nexus-dev}
+      AI_ORCHESTRATOR_MILVUS_URI: http://milvus-standalone:19530
+      AI_ORCHESTRATOR_REDIS_URL: redis://redis:6379/0
+      AI_ORCHESTRATOR_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      AI_ORCHESTRATOR_FLAGSMITH_API_URL: http://flagsmith:8000/api/v1/
+      AI_ORCHESTRATOR_FLAGSMITH_SERVER_KEY: ${FLAGSMITH_SERVER_KEY:-}
+    ports:
+      - "8088:8080"
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    logging: *default-logging
+
+  ai-orchestrator-worker:
+    build:
+      context: .
+      dockerfile: ./ai/ai-orchestrator/Dockerfile
+    container_name: nexus-ai-orchestrator-worker
+    restart: unless-stopped
+    command: ["worker"]
+    depends_on:
+      temporal:
+        condition: service_healthy
+      litellm-proxy:
+        condition: service_healthy
+      milvus-standalone:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      AI_ORCHESTRATOR_TEMPORAL_ADDRESS: temporal:7233
+      AI_ORCHESTRATOR_TEMPORAL_TASK_QUEUE: ai-investigations
+      AI_ORCHESTRATOR_LITELLM_BASE_URL: http://litellm-proxy:4000
+      AI_ORCHESTRATOR_LITELLM_API_KEY: ${LITELLM_MASTER_KEY:-sk-nexus-dev}
+      AI_ORCHESTRATOR_MILVUS_URI: http://milvus-standalone:19530
+      AI_ORCHESTRATOR_REDIS_URL: redis://redis:6379/0
+      AI_ORCHESTRATOR_FLAGSMITH_API_URL: http://flagsmith:8000/api/v1/
+      AI_ORCHESTRATOR_FLAGSMITH_SERVER_KEY: ${FLAGSMITH_SERVER_KEY:-}
+    networks:
+      - nexus-net
+    logging: *default-logging
+
+  vector-indexer:
+    build:
+      context: .
+      dockerfile: ./ai/vector-indexer/Dockerfile
+    container_name: nexus-vector-indexer
+    restart: unless-stopped
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      milvus-standalone:
+        condition: service_healthy
+      litellm-proxy:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      VECTOR_INDEXER_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      VECTOR_INDEXER_SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      VECTOR_INDEXER_LITELLM_BASE_URL: http://litellm-proxy:4000
+      VECTOR_INDEXER_LITELLM_API_KEY: ${LITELLM_MASTER_KEY:-sk-nexus-dev}
+      VECTOR_INDEXER_MILVUS_URI: http://milvus-standalone:19530
+      VECTOR_INDEXER_REDIS_URL: redis://redis:6379/1
+    ports:
+      - "8090:8080"
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    logging: *default-logging
+
+  flink-jobmanager:
+    image: flink:1.19.0-scala_2.12-java17
+    container_name: nexus-flink-jobmanager
+    restart: unless-stopped
+    command: jobmanager
+    depends_on:
+      kafka:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+      AWS_ACCESS_KEY_ID: nexus
+      AWS_SECRET_ACCESS_KEY: nexus_dev_secret
+      ENABLE_BUILT_IN_PLUGINS: flink-s3-fs-hadoop-1.19.0.jar
+    ports:
+      - "18081:8081"
+      - "9249:9249"
+    volumes:
+      - ./flink/flink-conf.yaml:/opt/flink/conf/flink-conf.yaml:ro
+    networks:
+      - nexus-net
+    logging: *default-logging
+
+  flink-taskmanager:
+    image: flink:1.19.0-scala_2.12-java17
+    container_name: nexus-flink-taskmanager
+    restart: unless-stopped
+    command: taskmanager
+    depends_on:
+      flink-jobmanager:
+        condition: service_started
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        taskmanager.numberOfTaskSlots: 4
+      AWS_ACCESS_KEY_ID: nexus
+      AWS_SECRET_ACCESS_KEY: nexus_dev_secret
+      ENABLE_BUILT_IN_PLUGINS: flink-s3-fs-hadoop-1.19.0.jar
+    ports:
+      - "9250:9249"
+    volumes:
+      - ./flink/flink-conf.yaml:/opt/flink/conf/flink-conf.yaml:ro
+    networks:
+      - nexus-net
+    logging: *default-logging
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.12
+    container_name: nexus-clickhouse
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: nexus
+      CLICKHOUSE_USER: default
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    volumes:
+      - nexus_chdata:/var/lib/clickhouse
+      - ./scripts/clickhouse-init:/docker-entrypoint-initdb.d:ro
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --query 'SELECT 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    logging: *default-logging
+
+  neo4j:
+    image: neo4j:5-community
+    container_name: nexus-neo4j
+    restart: unless-stopped
+    environment:
+      NEO4J_AUTH: neo4j/nexus_dev
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    volumes:
+      - nexus_neo4jdata:/data
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD-SHELL", "cypher-shell -u neo4j -p nexus_dev 'RETURN 1' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    logging: *default-logging
+
+  tempo:
+    image: grafana/tempo:2.6.1
+    container_name: nexus-tempo
+    restart: unless-stopped
+    command: ["-config.file=/etc/tempo.yaml"]
+    ports:
+      - "3200:3200"   # Tempo HTTP
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+      - "9411:9411"   # Zipkin
+      - "14268:14268" # Jaeger ingest
+    volumes:
+      - ./otel/tempo.yaml:/etc/tempo.yaml:ro
+      - nexus_tempo_data:/var/tempo
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://localhost:3200/ready || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    logging: *default-logging
+
+  otel-collector:
+    build:
+      context: ./otel
+      dockerfile: Dockerfile
+    container_name: nexus-otel-collector
+    restart: unless-stopped
+    depends_on:
+      kafka:
+        condition: service_healthy
+      tempo:
+        condition: service_healthy
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "4316:4317"   # OTLP gRPC (changed to avoid conflict with Tempo)
+      - "4319:4318"   # OTLP HTTP (changed to avoid conflict with Tempo)
+      - "13133:13133"
+      - "6831:6831/udp"
+      - "14267:14268" # Jaeger (changed to avoid conflict)
+      - "9412:9411"   # Zipkin (changed to avoid conflict)
+      - "8125:8125/udp"
+    volumes:
+      - ./otel/collector-gateway.yaml:/etc/otelcol-contrib/config.yaml:ro
+    networks:
+      - nexus-net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:13133/ >/dev/null || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    logging: *default-logging
+
+  kafka-init:
+    image: confluentinc/cp-kafka:7.7.2
+    container_name: nexus-kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "/scripts/create-kafka-topics.sh"]
+    environment:
+      NEXUS_BOOTSTRAP_SERVERS: kafka:29092
+      NEXUS_REPLICATION_FACTOR: 1
+    volumes:
+      - ./scripts/create-kafka-topics.sh:/scripts/create-kafka-topics.sh:ro
+    networks:
+      - nexus-net
+    restart: "no"
+    logging: *default-logging
+
+volumes:
+  nexus_zkdata:
+  nexus_zklog:
+  nexus_kafkadata:
+  nexus_pgdata:
+  nexus_redisdata:
+  nexus_minio_data:
+  nexus_chdata:
+  nexus_neo4jdata:
+  nexus_milvus_etcd:
+  nexus_milvus_minio:
+  nexus_milvus_data:
+  nexus_tempo_data:
+
+networks:
+  nexus-net:
+    driver: bridge
+    name: nexus-net

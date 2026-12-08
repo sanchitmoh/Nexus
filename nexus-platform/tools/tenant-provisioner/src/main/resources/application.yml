@@ -1,0 +1,68 @@
+spring:
+  application:
+    name: tenant-provisioner
+  
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+  
+  datasource:
+    clickhouse:
+      url: ${CLICKHOUSE_URL:jdbc:clickhouse://localhost:8123/nexus}
+    postgres:
+      url: ${POSTGRES_URL:jdbc:postgresql://localhost:5432/nexus}
+      username: ${POSTGRES_USERNAME:nexus}
+      password: ${POSTGRES_PASSWORD:nexus_dev}
+  
+  redis:
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+
+server:
+  port: 8090
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+    tags:
+      application: ${spring.application.name}
+
+kafka:
+  bootstrap-servers: ${spring.kafka.bootstrap-servers}
+
+clickhouse:
+  url: ${spring.datasource.clickhouse.url}
+
+postgres:
+  url: ${spring.datasource.postgres.url}
+  username: ${spring.datasource.postgres.username}
+  password: ${spring.datasource.postgres.password}
+
+neo4j:
+  uri: ${NEO4J_URI:bolt://localhost:7687}
+  username: ${NEO4J_USERNAME:neo4j}
+  password: ${NEO4J_PASSWORD:nexus_dev}
+
+milvus:
+  uri: ${MILVUS_URI:http://localhost:19530}
+
+flagsmith:
+  api:
+    url: ${FLAGSMITH_API_URL:http://localhost:8000/api/v1}
+    key: ${FLAGSMITH_API_KEY:}
+
+kong:
+  admin:
+    url: ${KONG_ADMIN_URL:http://localhost:8001}
+
+logging:
+  level:
+    root: INFO
+    com.nexusobserver.tools.provisioner: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"

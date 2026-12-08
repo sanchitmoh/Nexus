@@ -1,0 +1,101 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: ingestion-gateway-failure
+  namespace: nexus-platform
+  labels:
+    experiment: pod-failure
+    severity: high
+spec:
+  action: pod-failure
+  mode: one
+  selector:
+    namespaces:
+      - nexus-platform
+    labelSelectors:
+      app: ingestion-gateway
+  duration: "1m"
+
+---
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: clickhouse-writer-failure
+  namespace: nexus-platform
+  labels:
+    experiment: pod-failure
+    severity: high
+spec:
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces:
+      - nexus-platform
+    labelSelectors:
+      app: clickhouse-writer
+  gracePeriod: 0
+  duration: "1m"
+
+---
+# Verification Job
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: verify-pod-failure
+  namespace: nexus-platform
+spec:
+  template:
+    spec:
+      serviceAccountName: chaos-verifier
+      containers:
+      - name: verifier
+        image: curlimages/curl:latest
+        command:
+        - /bin/sh
+        - -c
+        - |
+          # Wait for chaos
+          sleep 70
+          
+          # Check if pods were restarted by Kubernetes
+          GATEWAY_RESTART=$(kubectl get pods -n nexus-platform -l app=ingestion-gateway \
+            -o jsonpath='{.items[0].status.containerStatuses[0].restartCount}')
+          
+          WRITER_RESTART=$(kubectl get pods -n nexus-platform -l app=clickhouse-writer \
+            -o jsonpath='{.items[0].status.containerStatuses[0].restartCount}')
+          
+          echo "Gateway restarts: $GATEWAY_RESTART"
+          echo "Writer restarts: $WRITER_RESTART"
+          
+          # Verify restart happened
+          if [ "$GATEWAY_RESTART" -lt 1 ] || [ "$WRITER_RESTART" -lt 1 ]; then
+            echo "FAIL: Expected pod restarts did not occur"
+            exit 1
+          fi
+          
+          # Check if pods are healthy again
+          sleep 10
+          
+          GATEWAY_READY=$(kubectl get pods -n nexus-platform -l app=ingestion-gateway \
+            -o jsonpath='{.items[0].status.conditions[?(@.type=="Ready")].status}')
+          
+          WRITER_READY=$(kubectl get pods -n nexus-platform -l app=clickhouse-writer \
+            -o jsonpath='{.items[0].status.conditions[?(@.type=="Ready")].status}')
+          
+          if [ "$GATEWAY_READY" = "True" ] && [ "$WRITER_READY" = "True" ]; then
+            echo "PASS: Pods restarted and returned to ready state"
+          else
+            echo "FAIL: Pods not ready after restart"
+            exit 1
+          fi
+          
+          # Verify circuit breaker opened during failure
+          CIRCUIT_BREAKER_OPEN=$(curl -s http://prometheus:9090/api/v1/query?query='resilience4j_circuitbreaker_state{name="clickhouse-writer",state="open"}' | jq -r '.data.result[0].value[1]')
+          
+          if [ "$CIRCUIT_BREAKER_OPEN" = "1" ]; then
+            echo "PASS: Circuit breaker opened during failure"
+          else
+            echo "WARN: Circuit breaker may not have opened (expected behavior)"
+          fi
+      restartPolicy: Never
+  backoffLimit: 2

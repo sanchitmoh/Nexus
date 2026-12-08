@@ -1,0 +1,72 @@
+{{- if and .Values.query-api.enabled .Values.query-api.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "nexus-platform.fullname" . }}-query-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexus-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: query-api
+  annotations:
+    {{- if .Values.query-api.ingress.className }}
+    kubernetes.io/ingress.class: {{ .Values.query-api.ingress.className }}
+    {{- end }}
+    {{- with .Values.query-api.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    # Common annotations
+    nginx.ingress.kubernetes.io/rewrite-target: /
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    # Rate limiting
+    nginx.ingress.kubernetes.io/limit-rps: "100"
+    nginx.ingress.kubernetes.io/limit-connections: "50"
+    # Timeouts
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "30"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "30"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "30"
+    # CORS (if enabled)
+    {{- if .Values.query-api.ingress.cors.enabled }}
+    nginx.ingress.kubernetes.io/enable-cors: "true"
+    nginx.ingress.kubernetes.io/cors-allow-origin: {{ .Values.query-api.ingress.cors.allowOrigin | quote }}
+    nginx.ingress.kubernetes.io/cors-allow-methods: {{ .Values.query-api.ingress.cors.allowMethods | quote }}
+    nginx.ingress.kubernetes.io/cors-allow-headers: {{ .Values.query-api.ingress.cors.allowHeaders | quote }}
+    nginx.ingress.kubernetes.io/cors-max-age: {{ .Values.query-api.ingress.cors.maxAge | quote }}
+    {{- end }}
+    # Request size limit
+    nginx.ingress.kubernetes.io/proxy-body-size: "1m"
+    # Authentication (if using OAuth2 proxy)
+    {{- if .Values.query-api.ingress.auth.enabled }}
+    nginx.ingress.kubernetes.io/auth-url: {{ .Values.query-api.ingress.auth.url | quote }}
+    nginx.ingress.kubernetes.io/auth-signin: {{ .Values.query-api.ingress.auth.signin | quote }}
+    {{- end }}
+spec:
+  {{- if .Values.query-api.ingress.className }}
+  ingressClassName: {{ .Values.query-api.ingress.className }}
+  {{- end }}
+  {{- if .Values.query-api.ingress.tls }}
+  tls:
+    {{- range .Values.query-api.ingress.tls }}
+    - hosts:
+        {{- range .hosts }}
+        - {{ . | quote }}
+        {{- end }}
+      secretName: {{ .secretName }}
+    {{- end }}
+  {{- end }}
+  rules:
+    {{- range .Values.query-api.ingress.hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range .paths }}
+          - path: {{ .path }}
+            pathType: {{ .pathType }}
+            backend:
+              service:
+                name: {{ include "nexus-platform.fullname" $ }}-query-api
+                port:
+                  number: {{ $.Values.query-api.service.port }}
+          {{- end }}
+    {{- end }}
+{{- end }}

@@ -1,0 +1,122 @@
+{{- if .Values.query-api.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "nexus-platform.fullname" . }}-query-api-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexus-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: query-api
+data:
+  # API Configuration
+  API_VERSION: "v1"
+  API_BASE_PATH: "/api/v1"
+  API_TITLE: "NexusObserver Query API"
+  API_DESCRIPTION: "Query and analytics API for observability data"
+  
+  # Query Limits
+  QUERY_DEFAULT_LIMIT: "100"
+  QUERY_MAX_LIMIT: "10000"
+  QUERY_TIMEOUT_SECONDS: "30"
+  QUERY_MAX_TIME_RANGE_DAYS: "90"
+  
+  # Pagination
+  PAGINATION_ENABLED: "true"
+  PAGINATION_DEFAULT_SIZE: "100"
+  PAGINATION_MAX_SIZE: "1000"
+  PAGINATION_CURSOR_BASED: "true"
+  
+  # ClickHouse Query Configuration
+  CLICKHOUSE_READ_TIMEOUT_MS: "30000"
+  CLICKHOUSE_QUERY_MAX_EXECUTION_TIME: "30"
+  CLICKHOUSE_MAX_MEMORY_USAGE: "10000000000"
+  CLICKHOUSE_MAX_ROWS_TO_READ: "10000000"
+  
+  # Cache Configuration (Redis)
+  CACHE_ENABLED: "true"
+  CACHE_TTL_SECONDS: "300"
+  CACHE_KEY_PREFIX: "nexus:query:"
+  CACHE_MAX_SIZE: "1000"
+  
+  # Query Cache TTLs (by type)
+  CACHE_TTL_EVENTS: "60"
+  CACHE_TTL_METRICS: "300"
+  CACHE_TTL_ALERTS: "30"
+  CACHE_TTL_TOPOLOGY: "600"
+  
+  # Rate Limiting
+  RATE_LIMIT_ENABLED: "true"
+  RATE_LIMIT_REQUESTS_PER_MINUTE: "1000"
+  RATE_LIMIT_BURST: "2000"
+  RATE_LIMIT_PER_TENANT: "true"
+  
+  # Tenant Context
+  TENANT_HEADER_NAME: "X-Tenant-ID"
+  TENANT_REQUIRED: "true"
+  TENANT_ISOLATION_ENABLED: "true"
+  
+  # API Versioning
+  API_VERSIONING_ENABLED: "true"
+  API_DEPRECATION_HEADERS: "true"
+  API_V1_SUNSET_DATE: "2027-07-01T00:00:00Z"
+  
+  # CORS Configuration
+  CORS_ENABLED: "true"
+  CORS_ALLOWED_ORIGINS: "*"
+  CORS_ALLOWED_METHODS: "GET,POST,PUT,DELETE,OPTIONS"
+  CORS_ALLOWED_HEADERS: "Content-Type,X-Tenant-ID,Authorization"
+  CORS_MAX_AGE: "3600"
+  
+  # GraphQL Configuration (if enabled)
+  GRAPHQL_ENABLED: "true"
+  GRAPHQL_PATH: "/graphql"
+  GRAPHQL_PLAYGROUND_ENABLED: "false"
+  GRAPHQL_INTROSPECTION_ENABLED: "false"
+  
+  # Query Optimization
+  QUERY_RESULT_CACHING: "true"
+  QUERY_PREPARED_STATEMENTS: "true"
+  QUERY_CONNECTION_POOLING: "true"
+  QUERY_POOL_MIN_SIZE: "5"
+  QUERY_POOL_MAX_SIZE: "20"
+  
+  # Aggregation Settings
+  AGGREGATION_MAX_BUCKETS: "1000"
+  AGGREGATION_PRECISION: "100"
+  
+  # Time Series Settings
+  TIMESERIES_DEFAULT_INTERVAL: "1m"
+  TIMESERIES_AUTO_INTERVAL: "true"
+  TIMESERIES_MAX_DATAPOINTS: "1000"
+  
+  # Full-Text Search
+  FTS_ENABLED: "true"
+  FTS_MIN_QUERY_LENGTH: "3"
+  FTS_MAX_RESULTS: "1000"
+  
+  # Metrics Export
+  METRICS_ENABLED: "true"
+  METRICS_QUERY_LATENCY_BUCKETS: "0.001,0.01,0.1,0.5,1.0,5.0,10.0"
+  
+  # Actuator Configuration
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,info,metrics,prometheus"
+  MANAGEMENT_HEALTH_PROBES_ENABLED: "true"
+  MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: "when-authorized"
+  MANAGEMENT_METRICS_EXPORT_PROMETHEUS_ENABLED: "true"
+  
+  # Logging
+  LOGGING_LEVEL_ROOT: "INFO"
+  LOGGING_LEVEL_COM_NEXUS: "DEBUG"
+  LOGGING_LEVEL_COM_CLICKHOUSE: "INFO"
+  LOGGING_PATTERN_CONSOLE: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+  
+  # Request Logging
+  REQUEST_LOGGING_ENABLED: "true"
+  REQUEST_LOGGING_INCLUDE_HEADERS: "false"
+  REQUEST_LOGGING_INCLUDE_PAYLOAD: "false"
+  
+  # Error Handling
+  ERROR_INCLUDE_STACKTRACE: "never"
+  ERROR_INCLUDE_MESSAGE: "true"
+  ERROR_INCLUDE_BINDING_ERRORS: "always"
+{{- end }}

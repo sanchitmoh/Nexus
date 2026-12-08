@@ -1,0 +1,36 @@
+{{- if .Values.flink.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "nexus-platform.fullname" . }}-flink-jobmanager
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexus-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: flink-jobmanager
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "9249"
+    prometheus.io/path: "/metrics"
+spec:
+  type: {{ .Values.flink.jobmanager.service.type | default "ClusterIP" }}
+  ports:
+  - name: rpc
+    port: {{ .Values.flink.jobmanager.service.rpcPort | default 6123 }}
+    targetPort: rpc
+    protocol: TCP
+  - name: blob
+    port: 6124
+    targetPort: blob
+    protocol: TCP
+  - name: ui
+    port: {{ .Values.flink.jobmanager.service.restPort | default 8081 }}
+    targetPort: ui
+    protocol: TCP
+  - name: metrics
+    port: 9249
+    targetPort: metrics
+    protocol: TCP
+  selector:
+    {{- include "nexus-platform.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: flink-jobmanager
+{{- end }}

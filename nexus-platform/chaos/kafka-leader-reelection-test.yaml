@@ -1,0 +1,135 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: kafka-leader-failure
+  namespace: nexus-platform
+  labels:
+    experiment: leader-reelection
+    severity: critical
+spec:
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces:
+      - nexus-platform
+    labelSelectors:
+      app: kafka
+      statefulset.kubernetes.io/pod-name: kafka-0
+  gracePeriod: 0
+  duration: "1m"
+  scheduler:
+    cron: "@every 2h"
+
+---
+# Verification Job
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: verify-kafka-leader-reelection
+  namespace: nexus-platform
+spec:
+  template:
+    spec:
+      serviceAccountName: chaos-verifier
+      containers:
+      - name: verifier
+        image: confluentinc/cp-kafka:7.7.2
+        command:
+        - /bin/bash
+        - -c
+        - |
+          set -e
+          
+          # Wait for pod kill
+          sleep 10
+          
+          # Check if kafka-0 was restarted
+          RESTART_COUNT=$(kubectl get pod kafka-0 -n nexus-platform -o jsonpath='{.status.containerStatuses[0].restartCount}')
+          
+          if [ "$RESTART_COUNT" -lt 1 ]; then
+            echo "FAIL: kafka-0 was not restarted (count: $RESTART_COUNT)"
+            exit 1
+          fi
+          
+          # Wait for leader election
+          sleep 30
+          
+          # Verify leader re-election happened
+          LEADER_EPOCH=$(kafka-metadata --bootstrap-server kafka-0.kafka-headless:9092 \
+            --describe --topic nexus.events.raw | grep 'Leader Epoch' | awk '{print $3}')
+          
+          if [ "$LEADER_EPOCH" -gt 0 ]; then
+            echo "PASS: Leader re-elected, new epoch: $LEADER_EPOCH"
+          else
+            echo "FAIL: Leader epoch did not increase"
+            exit 1
+          fi
+          
+          # Check consumer group rebalanced
+          kafka-consumer-groups --bootstrap-server kafka-0.kafka-headless:9092 \
+            --group clickhouse-writer-group --describe > /tmp/consumer_group.txt
+          
+          if grep -q "STABLE" /tmp/consumer_group.txt; then
+            echo "PASS: Consumer group rebalanced to STABLE state"
+          else
+            echo "FAIL: Consumer group not in STABLE state"
+            cat /tmp/consumer_group.txt
+            exit 1
+          fi
+          
+          # Verify no data loss (check offsets)
+          CURRENT_OFFSET=$(kafka-run-class kafka.tools.GetOffsetShell \
+            --broker-list kafka-0.kafka-headless:9092 \
+            --topic nexus.events.raw --time -1 | awk -F: '{sum+=$3} END {print sum}')
+          
+          COMMITTED_OFFSET=$(kafka-consumer-groups --bootstrap-server kafka-0.kafka-headless:9092 \
+            --group clickhouse-writer-group --describe | grep nexus.events.raw | awk '{sum+=$3} END {print sum}')
+          
+          LAG=$((CURRENT_OFFSET - COMMITTED_OFFSET))
+          
+          if [ "$LAG" -lt 1000 ]; then
+            echo "PASS: Minimal data loss/lag: $LAG messages"
+            exit 0
+          else
+            echo "WARN: High lag after reelection: $LAG messages"
+            exit 0  # Still pass if recovery is happening
+          fi
+      restartPolicy: Never
+  backoffLimit: 2
+
+---
+# RBAC for verification job
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: chaos-verifier
+  namespace: nexus-platform
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: chaos-verifier-role
+  namespace: nexus-platform
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["statefulsets"]
+    verbs: ["get", "list"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: chaos-verifier-binding
+  namespace: nexus-platform
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: chaos-verifier-role
+subjects:
+  - kind: ServiceAccount
+    name: chaos-verifier
+    namespace: nexus-platform

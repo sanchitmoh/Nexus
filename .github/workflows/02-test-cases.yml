@@ -1,0 +1,384 @@
+# Stage 2: Comprehensive Test Cases Pipeline
+# Executes the full testing pyramid:
+#   1. Flyway database schema validation & migration test
+#   2. Java unit tests (Surefire) with JUnit reporting
+#   3. Java integration tests (Failsafe + Testcontainers)
+#   4. Pact consumer & provider contract tests
+#   5. Python AI service linting, proto generation & pytest checks
+#   6. k6 end-to-end ingestion contract tests
+#
+# Can run standalone on push/PR or be called as a reusable workflow via workflow_call.
+
+name: 02 - Test Suite
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+  workflow_dispatch:
+    inputs:
+      run_k6:
+        description: 'Run k6 E2E contract tests'
+        required: false
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      run_k6:
+        description: 'Run k6 E2E contract tests'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  checks: write
+
+env:
+  JAVA_VERSION: '21'
+  PYTHON_VERSION: '3.12'
+  MAVEN_OPTS: '-Xmx2g'
+
+jobs:
+  flyway-migrations:
+    name: Flyway Schema Validation
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: nexus
+          POSTGRES_USER: nexus
+          POSTGRES_PASSWORD: nexus_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Wait for PostgreSQL
+        run: |
+          until pg_isready -h localhost -p 5432 -U nexus; do
+            echo "Waiting for PostgreSQL..."
+            sleep 2
+          done
+
+      - name: Validate, migrate, and re-validate Flyway migrations
+        working-directory: nexus-platform/services/ingestion-gateway
+        env:
+          FLYWAY_ARGS: >-
+            -Dflyway.url=jdbc:postgresql://localhost:5432/nexus
+            -Dflyway.user=nexus
+            -Dflyway.password=nexus_test
+            -Dflyway.locations=classpath:db/migration
+        run: |
+          mvn -B -ntp flyway:validate $FLYWAY_ARGS
+          mvn -B -ntp flyway:info $FLYWAY_ARGS
+          mvn -B -ntp flyway:migrate $FLYWAY_ARGS
+          mvn -B -ntp flyway:validate $FLYWAY_ARGS
+
+  java-unit-tests:
+    name: Java Unit Tests (Surefire)
+    runs-on: ubuntu-latest
+    needs: flyway-migrations
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Build and run unit tests
+        working-directory: nexus-platform
+        run: mvn -B -ntp clean test
+
+      - name: Publish unit test report
+        if: always()
+        uses: dorny/test-reporter@v1
+        with:
+          name: Java Unit Tests
+          path: 'nexus-platform/**/target/surefire-reports/*.xml'
+          reporter: java-junit
+          fail-on-error: true
+
+      - name: Upload Surefire reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: nexus-platform/**/target/surefire-reports/
+          retention-days: 14
+
+  java-integration-tests:
+    name: Java Integration Tests (Testcontainers)
+    runs-on: ubuntu-latest
+    needs: java-unit-tests
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Build artifacts and run *IT suites
+        working-directory: nexus-platform
+        env:
+          TESTCONTAINERS_RYUK_DISABLED: 'false'
+        run: mvn -B -ntp verify -DskipUTs=true
+
+      - name: Publish integration test report
+        if: always()
+        uses: dorny/test-reporter@v1
+        with:
+          name: Java Integration Tests
+          path: 'nexus-platform/**/target/failsafe-reports/*.xml'
+          reporter: java-junit
+          fail-on-error: true
+
+      - name: Upload Failsafe reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failsafe-reports
+          path: nexus-platform/**/target/failsafe-reports/
+          retention-days: 14
+
+  pact-contract-tests:
+    name: Pact Contract Tests
+    runs-on: ubuntu-latest
+    needs: java-unit-tests
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Install shared Maven modules
+        working-directory: nexus-platform
+        run: mvn -B -ntp -pl shared/shared-proto,shared/shared-models,shared/shared-testutils -am install -DskipTests
+
+      - name: Run Pact consumer tests
+        working-directory: nexus-platform/pacts
+        run: |
+          chmod +x scripts/run-consumer-tests.sh scripts/run-provider-tests.sh
+          ./scripts/run-consumer-tests.sh
+
+      - name: Run Pact provider verification
+        working-directory: nexus-platform/pacts
+        run: ./scripts/run-provider-tests.sh
+
+      - name: Upload generated Pact files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pact-contracts
+          path: nexus-platform/pacts/pacts/*.json
+          retention-days: 14
+
+  python-ai-tests:
+    name: Python AI Lint & Tests
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        service:
+          - ai-orchestrator
+          - vector-indexer
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+          cache-dependency-path: nexus-platform/ai/${{ matrix.service }}/pyproject.toml
+
+      - name: Install dependencies and test tools
+        working-directory: nexus-platform/ai/${{ matrix.service }}
+        run: |
+          python -m pip install --upgrade pip
+          pip install . pytest ruff
+
+      - name: Generate Protobuf stubs for vector-indexer
+        if: matrix.service == 'vector-indexer'
+        working-directory: nexus-platform/ai/vector-indexer
+        run: |
+          mkdir -p app/generated
+          python -m grpc_tools.protoc \
+            -I../../shared/shared-proto/src/main/proto \
+            --python_out=./app/generated \
+            ../../shared/shared-proto/src/main/proto/nexus/common/v1/common.proto \
+            ../../shared/shared-proto/src/main/proto/nexus/ingestion/v1/telemetry.proto
+
+      - name: Lint and compile Python sources
+        working-directory: nexus-platform/ai/${{ matrix.service }}
+        run: |
+          ruff check app
+          python -m compileall -q app
+
+      - name: Run pytest suite
+        working-directory: nexus-platform/ai/${{ matrix.service }}
+        run: |
+          set +e
+          pytest -v --junitxml=pytest-report.xml
+          EXIT_CODE=$?
+          set -e
+          if [ "$EXIT_CODE" -eq 5 ]; then
+            echo "No pytest cases discovered yet in ${{ matrix.service }}; skipping test failure."
+            exit 0
+          fi
+          exit "$EXIT_CODE"
+
+      - name: Upload Python test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pytest-${{ matrix.service }}
+          path: nexus-platform/ai/${{ matrix.service }}/pytest-report.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
+  k6-e2e-contract-tests:
+    name: k6 E2E Contract Tests
+    runs-on: ubuntu-latest
+    needs: [ java-unit-tests ]
+    if: ${{ (github.event_name == 'workflow_call' && inputs.run_k6) || (github.event_name == 'workflow_dispatch' && inputs.run_k6) || github.event_name == 'pull_request' || github.event_name == 'push' }}
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: nexus
+          POSTGRES_USER: nexus
+          POSTGRES_PASSWORD: nexus_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      clickhouse:
+        image: clickhouse/clickhouse-server:24.12
+        ports:
+          - 8123:8123
+          - 9000:9000
+
+      zookeeper:
+        image: confluentinc/cp-zookeeper:7.7.2
+        ports:
+          - 2181:2181
+        env:
+          ZOOKEEPER_CLIENT_PORT: 2181
+
+      kafka:
+        image: confluentinc/cp-kafka:7.7.2
+        ports:
+          - 9092:9092
+        env:
+          KAFKA_BROKER_ID: 1
+          KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Install k6
+        run: |
+          curl -fsSL https://github.com/grafana/k6/releases/download/v0.48.0/k6-v0.48.0-linux-amd64.tar.gz | tar xvz
+          sudo cp k6-v0.48.0-linux-amd64/k6 /usr/local/bin/k6
+          k6 version
+
+      - name: Wait for ClickHouse and initialize schema
+        working-directory: nexus-platform/scripts/clickhouse-init
+        run: |
+          timeout 60 bash -c 'until curl -fsS http://localhost:8123/ping > /dev/null; do sleep 2; done'
+          for sql in *.sql; do
+            curl -fsS -X POST http://localhost:8123 --data-binary "@$sql"
+          done
+
+      - name: Package services
+        working-directory: nexus-platform
+        run: mvn -B -ntp -pl services/ingestion-gateway,services/clickhouse-writer -am package -DskipTests
+
+      - name: Start Ingestion Gateway and ClickHouse Writer
+        working-directory: nexus-platform
+        env:
+          POSTGRES_JDBC_URL: jdbc:postgresql://localhost:5432/nexus
+          POSTGRES_USER: nexus
+          POSTGRES_PASSWORD: nexus_test
+          KAFKA_BOOTSTRAP_SERVERS: localhost:9092
+          REDIS_HOST: localhost
+          CLICKHOUSE_JDBC_URL: jdbc:clickhouse://localhost:8123/nexus
+        run: |
+          nohup java -jar services/ingestion-gateway/target/ingestion-gateway-*.jar > services/ingestion-gateway/ingestion-gateway.log 2>&1 &
+          nohup java -jar services/clickhouse-writer/target/clickhouse-writer-*.jar > services/clickhouse-writer/clickhouse-writer.log 2>&1 &
+          timeout 90 bash -c 'until curl -fsS http://localhost:8080/actuator/health >/dev/null && curl -fsS http://localhost:8086/actuator/health >/dev/null; do sleep 2; done'
+
+      - name: Run k6 E2E ingestion contract test
+        working-directory: nexus-platform/k6/contract
+        run: |
+          mkdir -p ../results
+          k6 run \
+            -e INGESTION_GATEWAY_ADDR=localhost:4317 \
+            -e CLICKHOUSE_HTTP_URL=http://localhost:8123 \
+            ingest-e2e.js
+
+      - name: Upload k6 results and service logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-e2e-artifacts
+          path: |
+            nexus-platform/k6/results/
+            nexus-platform/services/*/*.log
+          retention-days: 14

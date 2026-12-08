@@ -1,0 +1,436 @@
+_format_version: "3.0"
+
+# Kong Declarative Configuration for NexusObserver
+# North-South API Gateway with multi-tenant auth, rate limiting, and observability
+
+_info:
+  defaults:
+    # API key plugin enabled globally on all routes
+    # Rate limiting per consumer (tenant)
+    # Prometheus metrics collection
+    # CORS for browser clients
+
+# Upstream services (internal backend services)
+upstreams:
+  - name: ingestion-gateway
+    algorithm: round-robin
+    slots: 10000
+    healthchecks:
+      active:
+        https_verify_certificate: false
+        healthy:
+          interval: 5
+          successes: 2
+        unhealthy:
+          interval: 5
+          http_failures: 3
+          timeouts: 3
+    targets:
+      - target: ingestion-gateway:8080
+        weight: 100
+
+  - name: query-api
+    algorithm: round-robin
+    targets:
+      - target: query-api:8082
+
+  - name: alert-engine
+    algorithm: round-robin
+    targets:
+      - target: alert-engine:8084
+
+  - name: graph-service
+    algorithm: round-robin
+    targets:
+      - target: graph-service:8089
+
+  - name: ai-orchestrator
+    algorithm: round-robin
+    targets:
+      - target: ai-orchestrator:8088
+
+# Kong services (logical grouping of routes)
+services:
+  # Telemetry ingestion service
+  - name: telemetry-ingestion
+    url: http://ingestion-gateway:8080
+    protocol: http
+    connect_timeout: 60000
+    write_timeout: 60000
+    read_timeout: 60000
+    retries: 3
+    routes:
+      - name: ingest-traces
+        paths:
+          - /api/v1/ingest/traces
+        methods:
+          - POST
+        strip_path: false
+        protocols:
+          - http
+          - https
+        plugins:
+          - name: key-auth
+            config:
+              key_names:
+                - X-API-Key
+                - apikey
+              key_in_header: true
+              key_in_query: false
+              hide_credentials: true
+          - name: rate-limiting
+            config:
+              minute: 10000
+              hour: 100000
+              policy: redis
+              redis_host: redis
+              redis_port: 6379
+              redis_database: 2
+              fault_tolerant: true
+          - name: request-size-limiting
+            config:
+              allowed_payload_size: 10  # 10MB
+          - name: correlation-id
+            config:
+              header_name: X-Correlation-ID
+              generator: uuid
+              echo_downstream: true
+
+      - name: ingest-metrics
+        paths:
+          - /api/v1/ingest/metrics
+        methods:
+          - POST
+        strip_path: false
+        protocols:
+          - http
+          - https
+        plugins:
+          - name: key-auth
+            config:
+              key_names:
+                - X-API-Key
+              hide_credentials: true
+          - name: rate-limiting
+            config:
+              minute: 10000
+              hour: 100000
+              policy: redis
+              redis_host: redis
+              redis_port: 6379
+              redis_database: 2
+          - name: request-size-limiting
+            config:
+              allowed_payload_size: 5  # 5MB
+
+      - name: ingest-logs
+        paths:
+          - /api/v1/ingest/logs
+        methods:
+          - POST
+        strip_path: false
+        plugins:
+          - name: key-auth
+          - name: rate-limiting
+            config:
+              minute: 10000
+              policy: redis
+              redis_host: redis
+              redis_port: 6379
+              redis_database: 2
+
+  # Query API service
+  - name: query-api
+    url: http://query-api:8082
+    protocol: http
+    routes:
+      - name: query-traces
+        paths:
+          - /api/v1/query/traces
+        methods:
+          - GET
+        plugins:
+          - name: key-auth
+          - name: rate-limiting
+            config:
+              minute: 1000
+              hour: 10000
+              policy: redis
+              redis_host: redis
+              redis_port: 6379
+              redis_database: 2
+          - name: response-ratelimiting
+            config:
+              limits:
+                traces:
+                  minute: 100
+          - name: cors
+            config:
+              origins:
+                - "*"
+              methods:
+                - GET
+                - POST
+                - OPTIONS
+              headers:
+                - Accept
+                - Authorization
+                - Content-Type
+                - X-API-Key
+              exposed_headers:
+                - X-RateLimit-Limit
+                - X-RateLimit-Remaining
+              credentials: true
+              max_age: 3600
+
+      - name: query-metrics
+        paths:
+          - /api/v1/query/metrics
+        methods:
+          - GET
+        plugins:
+          - name: key-auth
+          - name: rate-limiting
+            config:
+              minute: 1000
+              policy: redis
+              redis_host: redis
+              redis_port: 6379
+              redis_database: 2
+
+      - name: query-logs
+        paths:
+          - /api/v1/query/logs
+        methods:
+          - GET
+        plugins:
+          - name: key-auth
+          - name: rate-limiting
+            config:
+              minute: 1000
+              policy: redis
+              redis_host: redis
+              redis_port: 6379
+              redis_database: 2
+
+  # Alert management service
+  - name: alert-management
+    url: http://alert-engine:8084
+    routes:
+      - name: list-alerts
+        paths:
+          - /api/v1/alerts
+        methods:
+          - GET
+        plugins:
+          - name: key-auth
+          - name: rate-limiting
+            config:
+              minute: 500
+              policy: redis
+              redis_host: redis
+              redis_port: 6379
+              redis_database: 2
+          - name: cors
+
+      - name: alert-details
+        paths:
+          - /api/v1/alerts/~
+        methods:
+          - GET
+        plugins:
+          - name: key-auth
+          - name: rate-limiting
+            config:
+              minute: 500
+              policy: redis
+              redis_host: redis
+              redis_port: 6379
+              redis_database: 2
+
+      - name: acknowledge-alert
+        paths:
+          - /api/v1/alerts/~/acknowledge
+        methods:
+          - POST
+        plugins:
+          - name: key-auth
+          - name: rate-limiting
+            config:
+              minute: 100
+              policy: redis
+              redis_host: redis
+              redis_port: 6379
+              redis_database: 2
+
+  # Topology/Graph service
+  - name: topology
+    url: http://graph-service:8089
+    routes:
+      - name: blast-radius
+        paths:
+          - /api/v1/topology/blast-radius
+        methods:
+          - GET
+        plugins:
+          - name: key-auth
+          - name: rate-limiting
+            config:
+              minute: 100
+              policy: redis
+              redis_host: redis
+              redis_port: 6379
+              redis_database: 2
+          - name: cors
+
+      - name: critical-path
+        paths:
+          - /api/v1/topology/critical-path
+        methods:
+          - GET
+        plugins:
+          - name: key-auth
+          - name: rate-limiting
+            config:
+              minute: 100
+              policy: redis
+              redis_host: redis
+              redis_port: 6379
+              redis_database: 2
+
+      - name: topology-full
+        paths:
+          - /api/v1/topology
+        methods:
+          - GET
+        plugins:
+          - name: key-auth
+          - name: rate-limiting
+            config:
+              minute: 50
+              policy: redis
+              redis_host: redis
+              redis_port: 6379
+              redis_database: 2
+
+  # AI Investigation service
+  - name: ai-investigation
+    url: http://ai-orchestrator:8088
+    routes:
+      - name: investigate
+        paths:
+          - /api/v1/investigate
+        methods:
+          - POST
+        plugins:
+          - name: key-auth
+          - name: rate-limiting
+            config:
+              minute: 10  # Expensive AI operations
+              hour: 100
+              policy: redis
+              redis_host: redis
+              redis_port: 6379
+              redis_database: 2
+          - name: request-size-limiting
+            config:
+              allowed_payload_size: 1  # 1MB
+          - name: request-termination
+            enabled: false  # Can be enabled per-consumer to kill-switch AI
+
+# Multi-tenant consumers (API key holders)
+consumers:
+  - username: acme-corp
+    custom_id: tenant-acme-corp
+    keyauth_credentials:
+      - key: acme_api_key_dev_12345
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 5000  # Higher limit for premium tenant
+          policy: redis
+          redis_host: redis
+          redis_port: 6379
+          redis_database: 2
+      - name: request-transformer
+        config:
+          add:
+            headers:
+              - X-Tenant-ID:acme-corp
+
+  - username: globex-ltd
+    custom_id: tenant-globex-ltd
+    keyauth_credentials:
+      - key: globex_api_key_dev_67890
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 1000  # Standard tenant
+          policy: redis
+          redis_host: redis
+          redis_port: 6379
+          redis_database: 2
+      - name: request-transformer
+        config:
+          add:
+            headers:
+              - X-Tenant-ID:globex-ltd
+
+  - username: initech-inc
+    custom_id: tenant-initech-inc
+    keyauth_credentials:
+      - key: initech_api_key_dev_11111
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: 500  # Basic tenant
+          policy: redis
+          redis_host: redis
+          redis_port: 6379
+          redis_database: 2
+      - name: request-transformer
+        config:
+          add:
+            headers:
+              - X-Tenant-ID:initech-inc
+
+# Global plugins (apply to all routes)
+plugins:
+  - name: prometheus
+    config:
+      per_consumer: true  # Track metrics per tenant
+      status_code_metrics: true
+      latency_metrics: true
+      bandwidth_metrics: true
+      upstream_health_metrics: true
+
+  - name: request-id
+    config:
+      header_name: X-Request-ID
+      generator: uuid
+      echo_downstream: true
+
+  - name: correlation-id
+    config:
+      header_name: X-Correlation-ID
+      generator: uuid
+      echo_downstream: true
+
+  - name: bot-detection
+    enabled: false  # Enable in production
+    config:
+      allow:
+        - curl
+        - postman
+      deny:
+        - bot
+        - crawler
+        - spider
+
+  - name: ip-restriction
+    enabled: false  # Configure per environment
+    config:
+      allow:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16

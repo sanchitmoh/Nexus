@@ -1,0 +1,240 @@
+# Staging environment values for NexusObserver (active deployment area)
+global:
+  environment: staging
+  domain: staging.nexusobserver.local
+  storageClass: standard
+  imageRegistry: ghcr.io
+  imagePullSecrets: []
+
+  kafka:
+    bootstrapServers: kafka:9092
+    replicationFactor: 1
+    partitions: 32
+
+  clickhouse:
+    host: clickhouse
+    port: 9000
+    database: nexus
+    user: default
+
+  postgres:
+    host: postgresql
+    port: 5432
+    database: nexus
+    user: nexus
+
+secrets: {}
+
+ingestion-gateway:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: nexusobserver/ingestion-gateway
+    tag: "latest"
+    pullPolicy: Always
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 4
+    targetCPUUtilizationPercentage: 75
+    targetMemoryUtilizationPercentage: 80
+  env:
+    SPRING_PROFILES_ACTIVE: "kubernetes,staging"
+    JAVA_OPTS: "-XX:+UseZGC -XX:MaxRAMPercentage=75.0"
+
+clickhouse-writer:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: nexusobserver/clickhouse-writer
+    tag: "latest"
+    pullPolicy: Always
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  env:
+    SPRING_PROFILES_ACTIVE: "kubernetes,staging"
+    BATCH_SIZE: "5000"
+    FLUSH_INTERVAL_MS: "5000"
+
+query-api:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: nexusobserver/query-api
+    tag: "latest"
+    pullPolicy: Always
+  ingress:
+    enabled: true
+    className: nginx
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-staging
+    cors:
+      enabled: false
+    auth:
+      enabled: false
+    hosts:
+      - host: staging.api.nexusobserver.local
+        paths:
+          - path: /
+            pathType: Prefix
+    tls:
+      - secretName: nexus-staging-api-tls
+        hosts:
+          - staging.api.nexusobserver.local
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+  env:
+    SPRING_PROFILES_ACTIVE: "kubernetes,staging"
+
+flink:
+  enabled: true
+  jobmanager:
+    replicaCount: 1
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 1000m
+        memory: 2Gi
+  taskmanager:
+    replicaCount: 2
+    taskSlots: 4
+    resources:
+      requests:
+        cpu: 1000m
+        memory: 2Gi
+      limits:
+        cpu: 2000m
+        memory: 4Gi
+  checkpointing:
+    enabled: true
+    storageClass: standard
+    size: 20Gi
+    interval: 60000
+    minPauseBetween: 5000
+    timeout: 600000
+  savepoints:
+    storageClass: standard
+    size: 20Gi
+
+ai-orchestrator:
+  enabled: true
+  api:
+    replicaCount: 1
+    image:
+      repository: nexusobserver/ai-orchestrator
+      tag: "latest"
+      pullPolicy: Always
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: 1000m
+        memory: 1Gi
+  worker:
+    replicaCount: 2
+    image:
+      repository: nexusobserver/ai-orchestrator
+      tag: "latest"
+      pullPolicy: Always
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 1500m
+        memory: 2Gi
+  autoscaling:
+    enabled: true
+    minReplicas: 1
+    maxReplicas: 4
+    workerMinReplicas: 2
+    workerMaxReplicas: 6
+    targetCPUUtilizationPercentage: 75
+    targetMemoryUtilizationPercentage: 80
+
+vector-indexer:
+  enabled: true
+  replicaCount: 1
+  image:
+    repository: nexusobserver/vector-indexer
+    tag: "latest"
+    pullPolicy: Always
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+
+kafka:
+  enabled: true
+  replicaCount: 1
+  auth:
+    enabled: false
+  persistence:
+    enabled: true
+    storageClass: standard
+    size: 20Gi
+  zookeeper:
+    enabled: true
+    replicaCount: 1
+    persistence:
+      enabled: true
+      size: 5Gi
+
+postgresql:
+  enabled: true
+  primary:
+    persistence:
+      enabled: true
+      storageClass: standard
+      size: 20Gi
+
+redis:
+  enabled: true
+  auth:
+    enabled: false
+  master:
+    persistence:
+      enabled: true
+      size: 5Gi
+
+clickhouse:
+  enabled: true
+  shards: 1
+  replicaCount: 1
+  persistence:
+    enabled: true
+    storageClass: standard
+    size: 50Gi
+  zookeeper:
+    enabled: false
+
+minio:
+  enabled: true
+  mode: standalone
+  persistence:
+    enabled: true
+    storageClass: standard
+    size: 20Gi

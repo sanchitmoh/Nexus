@@ -1,0 +1,34 @@
+groups:
+  - name: nexus-phase2-stream-alerts
+    rules:
+      - alert: FlinkCheckpointCompletionLag
+        expr: time() - (flink_jobmanager_job_lastCheckpointCompletedTimestamp / 1000) > 120
+        for: 2m
+        labels:
+          severity: warning
+          service: stream-processor
+        annotations:
+          summary: Flink checkpoint completion lag is above 120 seconds
+          description: Checkpoint completion lag blocks safe recovery and savepoint-based deploys.
+
+      - alert: FlinkCheckpointFailure
+        expr: increase(flink_jobmanager_job_numberOfFailedCheckpoints[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          service: stream-processor
+          pagerduty: "true"
+        annotations:
+          summary: Flink checkpoint failed
+          description: Page on-call; Phase 2 requires successful exactly-once S3 checkpoints.
+
+      - alert: NexusDlqRateHigh
+        expr: sum(rate(kafka_server_brokertopicmetrics_messagesin_total{topic=~".*\\.dlq"}[1m])) * 60 > 10
+        for: 2m
+        labels:
+          severity: critical
+          service: stream-processor
+          pagerduty: "true"
+        annotations:
+          summary: NexusObserver DLQ rate exceeded 10 events/min
+          description: DLQ volume indicates malformed telemetry or downstream schema drift.

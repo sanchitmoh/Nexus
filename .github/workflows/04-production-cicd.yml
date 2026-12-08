@@ -1,0 +1,390 @@
+# Stage 4: Production-Ready End-to-End CI/CD Pipeline
+# Orchestrates the complete software delivery lifecycle:
+#   1. Preflight Security & IaC Validation (Gitleaks, Trivy FS/Config, Helm lint & template)
+#   2. Comprehensive Test Suite (Flyway, Unit, Testcontainers IT, Pact, Python AI, k6 E2E)
+#   3. Protobuf Schema Registry Compatibility Check
+#   4. Multi-Service Container Build, Vulnerability Scan, GHCR Push & Provenance Attestation
+#   5. Automated Staging Deployment (on main) with Smoke Tests
+#   6. Approval-Gated Production Release (on v*.*.* tags) with Atomic Helm Rollout & Notifications
+
+name: 04 - Production CI/CD
+
+on:
+  push:
+    branches: [ main, develop ]
+    tags: [ 'v*.*.*' ]
+  pull_request:
+    branches: [ main, develop ]
+  workflow_dispatch:
+    inputs:
+      deploy_target:
+        description: 'Target environment for manual deployment (staging active by default)'
+        required: true
+        type: choice
+        default: staging
+        options:
+          - none
+          - staging
+          - production
+      run_k6:
+        description: 'Run k6 E2E contract tests'
+        required: false
+        type: boolean
+        default: true
+
+# Cancel stale PR runs; never cancel active main/tag deployments
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+env:
+  JAVA_VERSION: '21'
+  HELM_VERSION: 'v3.16.4'
+  CHART_PATH: nexus-platform/helm/charts/nexus-platform
+
+jobs:
+  # ============================================================================
+  # 1. Preflight: Secret Scanning, IaC/Config Audit, Code Quality & Helm Lint
+  # ============================================================================
+  preflight-security:
+    name: Preflight Security & Helm Validation
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - name: Checkout repository (full history for secret scan)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Scan for leaked secrets with Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Run Trivy filesystem & IaC misconfiguration scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: nexus-platform
+          scanners: vuln,misconfig
+          format: sarif
+          output: trivy-fs.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+
+      - name: Upload Trivy filesystem SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-fs.sarif
+          category: trivy-fs-iac
+        continue-on-error: true
+
+      - name: Set up Helm
+        uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Lint and template-render Helm chart (staging & production)
+        run: |
+          helm repo add bitnami https://charts.bitnami.com/bitnami
+          helm dependency build "${{ env.CHART_PATH }}"
+          helm lint "${{ env.CHART_PATH }}" --values "${{ env.CHART_PATH }}/values-staging.yaml"
+          helm lint "${{ env.CHART_PATH }}" --values "${{ env.CHART_PATH }}/values-production.yaml"
+          helm template nexus-staging "${{ env.CHART_PATH }}" \
+            --namespace nexus-staging \
+            --values "${{ env.CHART_PATH }}/values-staging.yaml" > /tmp/rendered-staging.yaml
+          helm template nexus-platform "${{ env.CHART_PATH }}" \
+            --namespace nexus-platform \
+            --values "${{ env.CHART_PATH }}/values-production.yaml" > /tmp/rendered-production.yaml
+          echo "Rendered staging ($(wc -l < /tmp/rendered-staging.yaml) lines) and production ($(wc -l < /tmp/rendered-production.yaml) lines)."
+
+  # ============================================================================
+  # 2. Full Test Suite (Reusable Stage 2 Workflow)
+  # ============================================================================
+  test-suite:
+    name: Test Pyramid
+    needs: preflight-security
+    permissions:
+      contents: read
+      checks: write
+    uses: ./.github/workflows/02-test-cases.yml
+    with:
+      run_k6: ${{ github.event_name != 'workflow_dispatch' || inputs.run_k6 }}
+
+  # ============================================================================
+  # 3. Protobuf Schema Registry Compatibility Gate
+  # ============================================================================
+  schema-compatibility:
+    name: Schema Registry Compatibility
+    runs-on: ubuntu-latest
+    needs: preflight-security
+    permissions:
+      contents: read
+
+    services:
+      zookeeper:
+        image: confluentinc/cp-zookeeper:7.7.2
+        ports:
+          - 2181:2181
+        env:
+          ZOOKEEPER_CLIENT_PORT: 2181
+          ZOOKEEPER_TICK_TIME: 2000
+
+      kafka:
+        image: confluentinc/cp-kafka:7.7.2
+        ports:
+          - 9092:9092
+        env:
+          KAFKA_BROKER_ID: 1
+          KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+      schema-registry:
+        image: confluentinc/cp-schema-registry:7.7.2
+        ports:
+          - 8081:8081
+        env:
+          SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:9092
+          SCHEMA_REGISTRY_HOST_NAME: schema-registry
+          SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Wait for Schema Registry
+        run: |
+          timeout 60 bash -c 'until curl -fsS http://localhost:8081/subjects >/dev/null; do sleep 2; done'
+
+      - name: Run Schema Compatibility Check
+        working-directory: nexus-platform/tools/schema-check
+        run: |
+          mvn -B -ntp clean compile exec:java \
+            -Dexec.mainClass="com.nexus.tools.SchemaCheckTool" \
+            -Dexec.args="--schema-registry-url=http://localhost:8081"
+
+  # ============================================================================
+  # 4. Containerize, Scan, Push & Attest (Reusable Stage 3 Workflow)
+  # ============================================================================
+  containerize:
+    name: Containerize & Attest
+    needs: [ preflight-security, test-suite, schema-compatibility ]
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+      id-token: write
+      attestations: write
+    uses: ./.github/workflows/03-containerize.yml
+    with:
+      push_images: ${{ github.event_name == 'push' || inputs.deploy_target != 'none' }}
+
+  # ============================================================================
+  # 5. Deploy to Staging (Active Environment — main/develop push or manual)
+  # ============================================================================
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: containerize
+    if: >-
+      (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.deploy_target == 'staging')
+    environment:
+      name: staging
+      url: https://staging.api.nexusobserver.local
+    permissions:
+      contents: read
+      deployments: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Helm & kubectl
+        uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Configure kubeconfig
+        id: kube
+        env:
+          KUBECONFIG_B64: ${{ secrets.KUBECONFIG_STAGING }}
+        run: |
+          if [ -z "${KUBECONFIG_B64}" ]; then
+            echo "::notice::KUBECONFIG_STAGING is not set; running Helm dry-run render instead of live deploy."
+            echo "cluster_ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p "$HOME/.kube"
+          echo "${KUBECONFIG_B64}" | base64 -d > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+          echo "cluster_ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy or dry-run Helm release for Staging
+        env:
+          IMAGE_TAG: ${{ needs.containerize.outputs.image_tag }}
+          CLUSTER_READY: ${{ steps.kube.outputs.cluster_ready }}
+        run: |
+          REPO_LOWER=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          helm repo add bitnami https://charts.bitnami.com/bitnami
+          helm dependency build "${{ env.CHART_PATH }}"
+          HELM_ARGS=(
+            nexus-staging "${{ env.CHART_PATH }}"
+            --namespace nexus-staging
+            --values "${{ env.CHART_PATH }}/values-staging.yaml"
+            --set global.environment=staging
+            --set global.imageRegistry=ghcr.io
+            --set ingestion-gateway.image.repository="${REPO_LOWER}/ingestion-gateway"
+            --set ingestion-gateway.image.tag="${IMAGE_TAG}"
+            --set clickhouse-writer.image.repository="${REPO_LOWER}/clickhouse-writer"
+            --set clickhouse-writer.image.tag="${IMAGE_TAG}"
+            --set query-api.image.repository="${REPO_LOWER}/query-api"
+            --set query-api.image.tag="${IMAGE_TAG}"
+            --set ai-orchestrator.api.image.repository="${REPO_LOWER}/ai-orchestrator"
+            --set ai-orchestrator.api.image.tag="${IMAGE_TAG}"
+            --set ai-orchestrator.worker.image.repository="${REPO_LOWER}/ai-orchestrator"
+            --set ai-orchestrator.worker.image.tag="${IMAGE_TAG}"
+            --set vector-indexer.image.repository="${REPO_LOWER}/vector-indexer"
+            --set vector-indexer.image.tag="${IMAGE_TAG}"
+          )
+          if [ "${CLUSTER_READY}" = "true" ]; then
+            helm upgrade --install "${HELM_ARGS[@]}" \
+              --create-namespace --atomic --cleanup-on-fail --timeout 10m --wait
+          else
+            helm template "${HELM_ARGS[@]}" > /tmp/staging-release.yaml
+            echo "Dry-run rendered $(wc -l < /tmp/staging-release.yaml) lines for Staging (tag=${IMAGE_TAG})."
+          fi
+
+      - name: Verify Staging rollout & pods
+        if: steps.kube.outputs.cluster_ready == 'true'
+        run: |
+          kubectl get pods -n nexus-staging
+          kubectl rollout status deployment -n nexus-staging --timeout=5m
+
+      - name: Notify Staging deployment status
+        if: always()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          if [ -n "${SLACK_WEBHOOK_URL}" ]; then
+            curl -fsS -X POST -H 'Content-type: application/json' \
+              --data "{\"text\":\"Staging deploy for \`${{ github.sha }}\` finished with status: *${{ job.status }}*\"}" \
+              "${SLACK_WEBHOOK_URL}"
+          else
+            echo "SLACK_WEBHOOK_URL not configured; skipping notification."
+          fi
+
+  # ============================================================================
+  # 6. Deploy to Production (Ready, gated until ENABLE_PRODUCTION_DEPLOY == 'true')
+  # ============================================================================
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: containerize
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.ENABLE_PRODUCTION_DEPLOY == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.deploy_target == 'production')
+    environment:
+      name: production
+      url: https://api.nexusobserver.com
+    permissions:
+      contents: write
+      deployments: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Helm & kubectl
+        uses: azure/setup-helm@v4
+        with:
+          version: ${{ env.HELM_VERSION }}
+
+      - name: Configure Production kubeconfig
+        id: kube
+        env:
+          KUBECONFIG_B64: ${{ secrets.KUBECONFIG_PRODUCTION }}
+        run: |
+          if [ -z "${KUBECONFIG_B64}" ]; then
+            echo "::notice::KUBECONFIG_PRODUCTION is not set; running Helm dry-run render instead of live deploy."
+            echo "cluster_ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p "$HOME/.kube"
+          echo "${KUBECONFIG_B64}" | base64 -d > "$HOME/.kube/config"
+          chmod 600 "$HOME/.kube/config"
+          echo "cluster_ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Deploy or dry-run Helm release for Production
+        env:
+          IMAGE_TAG: ${{ needs.containerize.outputs.image_tag }}
+          CLUSTER_READY: ${{ steps.kube.outputs.cluster_ready }}
+        run: |
+          REPO_LOWER=$(echo "${{ github.repository }}" | tr '[:upper:]' '[:lower:]')
+          helm repo add bitnami https://charts.bitnami.com/bitnami
+          helm dependency build "${{ env.CHART_PATH }}"
+          HELM_ARGS=(
+            nexus-platform "${{ env.CHART_PATH }}"
+            --namespace nexus-platform
+            --values "${{ env.CHART_PATH }}/values-production.yaml"
+            --set global.environment=production
+            --set global.imageRegistry=ghcr.io
+            --set ingestion-gateway.image.repository="${REPO_LOWER}/ingestion-gateway"
+            --set ingestion-gateway.image.tag="${IMAGE_TAG}"
+            --set clickhouse-writer.image.repository="${REPO_LOWER}/clickhouse-writer"
+            --set clickhouse-writer.image.tag="${IMAGE_TAG}"
+            --set query-api.image.repository="${REPO_LOWER}/query-api"
+            --set query-api.image.tag="${IMAGE_TAG}"
+            --set ai-orchestrator.api.image.repository="${REPO_LOWER}/ai-orchestrator"
+            --set ai-orchestrator.api.image.tag="${IMAGE_TAG}"
+            --set ai-orchestrator.worker.image.repository="${REPO_LOWER}/ai-orchestrator"
+            --set ai-orchestrator.worker.image.tag="${IMAGE_TAG}"
+            --set vector-indexer.image.repository="${REPO_LOWER}/vector-indexer"
+            --set vector-indexer.image.tag="${IMAGE_TAG}"
+          )
+          if [ "${CLUSTER_READY}" = "true" ]; then
+            helm upgrade --install "${HELM_ARGS[@]}" \
+              --create-namespace --atomic --cleanup-on-fail --timeout 15m --wait
+          else
+            helm template "${HELM_ARGS[@]}" > /tmp/production-release.yaml
+            echo "Dry-run rendered $(wc -l < /tmp/production-release.yaml) lines for Production (tag=${IMAGE_TAG})."
+          fi
+
+      - name: Verify Production rollout health
+        if: steps.kube.outputs.cluster_ready == 'true'
+        run: |
+          kubectl get pods -n nexus-platform
+          kubectl rollout status deployment -n nexus-platform --timeout=5m
+
+      - name: Create GitHub Release for tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+
+      - name: Notify Production deployment status
+        if: always()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          if [ -n "${SLACK_WEBHOOK_URL}" ]; then
+            curl -fsS -X POST -H 'Content-type: application/json' \
+              --data "{\"text\":\"Production deploy for \`${{ github.ref_name }}\` (\`${{ github.sha }}\`) finished with status: *${{ job.status }}*\"}" \
+              "${SLACK_WEBHOOK_URL}"
+          else
+            echo "SLACK_WEBHOOK_URL not configured; skipping notification."
+          fi

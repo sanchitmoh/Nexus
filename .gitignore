@@ -1,0 +1,581 @@
+# ============================================================================
+# NexusObserver Platform .gitignore
+# Excludes secrets, credentials, personal configs, build artifacts
+# ============================================================================
+
+# ============================================================================
+# SECRETS & CREDENTIALS (CRITICAL - NEVER COMMIT)
+# ============================================================================
+
+# Environment files with secrets
+.env
+.env.*
+!.env.example
+!.env.template
+
+# Credentials and keys
+*.key
+*.pem
+*.p12
+*.pfx
+*.keystore
+*.jks
+*.crt
+*.cer
+secrets/
+credentials/
+.secrets/
+.credentials/
+
+# Cloud provider credentials
+.aws/
+.azure/
+.gcloud/
+gcp-key.json
+aws-credentials
+azure-credentials
+
+# Kubernetes secrets
+*-secret.yaml
+*-secrets.yaml
+kube-config
+kubeconfig
+
+# Database credentials
+.pgpass
+.my.cnf
+
+# ============================================================================
+# APPLICATION CONFIGURATIONS (PERSONAL/ENVIRONMENT-SPECIFIC)
+# ============================================================================
+
+# Local configuration overrides (personal)
+**/application-local.yml
+**/application-local.properties
+**/bootstrap-local.yml
+config/local/
+
+# IDE-specific application configs
+.vscode/settings.json
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/usage.statistics.xml
+.idea/shelf/
+
+# Docker compose overrides
+docker-compose.override.yml
+!docker-compose.override.yml.example
+
+# ============================================================================
+# AGENT FILES & PERSONAL AI CONFIGURATIONS
+# ============================================================================
+
+# AI Agent & local tool configurations
+.agents/
+.cursor/
+.continue/
+.aider/
+.copilot/
+.claude/
+.windsurf/
+.opencode/
+.codex/
+.kiro/
+.code-review-graph/
+
+# Personal AI & API tool settings
+.cursorrules
+.windsurfrules
+.cursorignore
+.aiderignore
+.opencode.json
+.postman.json
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+
+# Agent-specific nested files
+**/.agents/**
+**/.cursor/**
+**/.claude/**
+**/.windsurf/**
+**/.opencode/**
+**/.kiro/**
+
+# Skills and custom prompts (personal)
+**/skills-lock.json
+**/.kiro/skills/
+!**/.kiro/skills/README.md
+
+# ============================================================================
+# MCP (Model Context Protocol) SERVERS & CONFIGS
+# ============================================================================
+
+# MCP server configurations
+.mcp.json
+mcp.json
+**/.kiro/settings/mcp.json
+**/mcp-servers/
+.mcp/
+
+# MCP state and logs
+mcp-state/
+mcp-logs/
+.mcp-cache/
+
+# ============================================================================
+# BUILD ARTIFACTS & DEPENDENCIES
+# ============================================================================
+
+# Maven
+**/target/
+**/pom.xml.tag
+**/pom.xml.releaseBackup
+**/pom.xml.versionsBackup
+**/pom.xml.next
+**/release.properties
+**/dependency-reduced-pom.xml
+**/.flattened-pom.xml
+
+# Maven wrapper
+!**/.mvn/wrapper/maven-wrapper.jar
+
+# Gradle
+.gradle/
+**/build/
+!**/src/**/build/
+gradle-app.setting
+.gradletasknamecache
+
+# Node.js / npm
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+package-lock.json
+yarn.lock
+.pnpm-debug.log*
+.npm/
+.yarn/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+ENV/
+env/
+.venv/
+pip-log.txt
+pip-delete-this-directory.txt
+.pytest_cache/
+*.egg-info/
+dist/
+*.egg
+
+# ============================================================================
+# IDE & EDITOR FILES
+# ============================================================================
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+.idea_modules/
+
+# Eclipse
+.settings/
+.project
+.classpath
+.metadata/
+bin/
+tmp/
+*.tmp
+*.bak
+*.swp
+*~.nib
+local.properties
+.loadpath
+.recommenders
+
+# VS Code
+.vscode/
+!.vscode/extensions.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/settings.json.example
+*.code-workspace
+
+# JetBrains Rider
+.idea/
+*.sln.iml
+
+# Vim
+*.swp
+*.swo
+*~
+.netrwhist
+
+# Emacs
+*~
+\#*\#
+.\#*
+.auto-save-list
+tramp
+.\#*
+auto-save-list/
+
+# Sublime Text
+*.sublime-project
+*.sublime-workspace
+
+# ============================================================================
+# OPERATING SYSTEM FILES
+# ============================================================================
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+.AppleDB
+.AppleDesktop
+Network Trash Folder
+Temporary Items
+.apdisk
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+*.cab
+*.msi
+*.msm
+*.msp
+*.lnk
+
+# Linux
+.directory
+.Trash-*
+.nfs*
+
+# ============================================================================
+# LOGS & TEMPORARY FILES
+# ============================================================================
+
+# Application logs (root-anchored so Java packages like com.nexus.stream.logs are never ignored)
+*.log
+/logs/
+*.log.*
+/log/
+*.log.gz
+*.log.zip
+
+# Test logs
+**/test-output/
+**/test-results/
+**/*.log
+
+# Temporary files
+*.tmp
+*.temp
+tmp/
+temp/
+.tmp/
+
+# ============================================================================
+# DATABASE FILES & BACKUPS
+# ============================================================================
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+*.db-shm
+*.db-wal
+
+# Database backups
+*.sql.gz
+*.sql.zip
+*.dump
+backup/
+backups/
+
+# H2 database
+*.h2.db
+*.trace.db
+*.lock.db
+
+# ============================================================================
+# DOCKER & CONTAINERS
+# ============================================================================
+
+# Docker volumes (local data)
+.docker/
+docker-data/
+volumes/
+
+# Docker override files (personal)
+docker-compose.override.yml
+!docker-compose.override.yml.example
+
+# Container logs
+**/container-logs/
+
+# ============================================================================
+# TEST ARTIFACTS
+# ============================================================================
+
+# Coverage reports
+**/coverage/
+**/.coverage
+**/htmlcov/
+**/.nyc_output/
+**/coverage.xml
+
+# Test reports
+**/surefire-reports/
+**/failsafe-reports/
+**/test-results/
+**/junit/
+**/*.xml
+!**/pom.xml
+!**/src/**/resources/**/*.xml
+
+# k6 test results
+**/k6/results/
+**/*.har
+
+# JaCoCo
+**/jacoco.exec
+**/jacoco.xml
+**/jacoco-report/
+
+# ============================================================================
+# CLOUD & INFRASTRUCTURE
+# ============================================================================
+
+# Terraform
+**/.terraform/
+**/.terraform.lock.hcl
+**/terraform.tfstate
+**/terraform.tfstate.backup
+**/.terraform.tfstate.lock.info
+**/crash.log
+**/.terraformrc
+**/terraform.rc
+
+# Kubernetes local configs
+**/k8s/local/
+**/k8s/*-local.yaml
+
+# Helm
+**/charts/*.tgz
+**/.helmignore
+
+# ============================================================================
+# MONITORING & OBSERVABILITY
+# ============================================================================
+
+# Prometheus data
+prometheus-data/
+**/prometheus/data/
+
+# Grafana data
+grafana-data/
+**/grafana/data/
+
+# Jaeger data
+jaeger-data/
+
+# ============================================================================
+# CACHE & GENERATED FILES
+# ============================================================================
+
+# Maven generated sources
+**/generated-sources/
+**/generated-test-sources/
+
+# Protobuf generated
+**/generated/
+**/target/generated-sources/
+
+# IDE caches
+.cache/
+*.cache
+
+# Package managers cache
+.m2/repository/
+.gradle/caches/
+.npm/
+
+# ============================================================================
+# DOCUMENTATION (GENERATED)
+# ============================================================================
+
+# Generated docs
+**/site/
+**/target/site/
+**/apidocs/
+**/javadoc/
+
+# Sphinx
+**/docs/_build/
+**/docs/_static/
+**/docs/_templates/
+
+# ============================================================================
+# PERSONAL NOTES & DRAFTS
+# ============================================================================
+
+# Personal notes
+TODO.md
+NOTES.md
+SCRATCH.md
+PERSONAL.md
+*.draft.md
+*.wip.md
+
+# Personal directories
+personal/
+scratch/
+drafts/
+notes/
+
+# ============================================================================
+# SECURITY SCANNING RESULTS
+# ============================================================================
+
+# Security scan & generated test outputs
+**/dependency-check-report.html
+**/trivy-report.json
+**/trivy-*.sarif
+**/*.sarif
+**/sonar-report/
+**/pytest-report.xml
+**/pacts/pacts/
+
+# ============================================================================
+# PERFORMANCE & PROFILING
+# ============================================================================
+
+# Java profiling
+*.hprof
+*.jfr
+replay_pid*.log
+
+# ============================================================================
+# EXCEPTIONS (FILES TO ALWAYS INCLUDE)
+# ============================================================================
+
+# Always include these even if matched above
+!.gitignore
+!.gitattributes
+!.editorconfig
+!README.md
+!LICENSE
+!CONTRIBUTING.md
+
+# Template/example files to include
+!*.example
+!*.template
+!*.sample
+!*-sample.*
+
+# Documentation
+!docs/**/*.md
+!**/README.md
+!**/CHANGELOG.md
+
+# CI/CD configurations
+!.github/**
+!.gitlab-ci.yml
+!Jenkinsfile
+!azure-pipelines.yml
+
+# Docker compose base files
+!docker-compose.base.yml
+!docker-compose.yml
+!Dockerfile
+!.dockerignore
+
+# Schema/migration files
+!**/db/migration/**/*.sql
+!**/scripts/**/*.sql
+
+# Test fixtures (non-sensitive)
+!**/src/test/resources/**
+!**/test-fixtures/**
+
+# ============================================================================
+# PROJECT-SPECIFIC EXCLUSIONS
+# ============================================================================
+
+# ClickHouse data
+clickhouse-data/
+**/clickhouse/data/
+
+# Kafka data
+kafka-data/
+**/kafka/logs/
+
+# Redis data
+redis-data/
+dump.rdb
+
+# Neo4j data
+neo4j-data/
+**/neo4j/data/
+
+# Milvus data
+milvus-data/
+
+# Temporal workflow data
+temporal-data/
+
+# LiteLLM cache
+litellm-cache/
+
+# Flink checkpoints & savepoints (local)
+flink-checkpoints/
+flink-savepoints/
+
+# ============================================================================
+# ADDITIONAL SECURITY
+# ============================================================================
+
+# SSH keys
+id_rsa
+id_rsa.pub
+id_ed25519
+id_ed25519.pub
+
+# Secret & token files
+*.token
+*.jwt
+*.secret
+credentials.json
+api-key*
+apikey*
+secret-key*
+secretkey*
+
+# Certificate chains
+ca-bundle.crt
+chain.pem
+
+# ============================================================================
+# END OF .gitignore
+# ============================================================================

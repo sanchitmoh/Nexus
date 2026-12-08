@@ -1,0 +1,101 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: TimeChaos
+metadata:
+  name: flink-clock-skew-test
+  namespace: nexus-platform
+  labels:
+    experiment: clock-skew
+    severity: medium
+spec:
+  mode: one
+  selector:
+    namespaces:
+      - nexus-platform
+    labelSelectors:
+      app: flink
+      component: taskmanager
+  timeOffset: "10s"
+  clockIds:
+    - CLOCK_REALTIME
+  duration: "3m"
+
+---
+apiVersion: chaos-mesh.org/v1alpha1
+kind: TimeChaos
+metadata:
+  name: kafka-clock-skew-test
+  namespace: nexus-platform
+  labels:
+    experiment: clock-skew
+    severity: medium
+spec:
+  mode: all
+  selector:
+    namespaces:
+      - nexus-platform
+    labelSelectors:
+      app: kafka
+  timeOffset: "-5s"
+  clockIds:
+    - CLOCK_REALTIME
+  duration: "3m"
+
+---
+# Verification Job
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: verify-clock-skew
+  namespace: nexus-platform
+spec:
+  template:
+    spec:
+      containers:
+      - name: verifier
+        image: curlimages/curl:latest
+        command:
+        - /bin/sh
+        - -c
+        - |
+          # Wait for chaos to inject clock skew
+          sleep 30
+          
+          # Query Flink metrics for watermark lag
+          JOB_ID=$(curl -s http://flink-jobmanager:8081/jobs | jq -r '.jobs[0].id')
+          WATERMARK_LAG=$(curl -s "http://flink-jobmanager:8081/jobs/$JOB_ID/metrics?get=watermarkLag" | jq -r '.[0].value')
+          
+          # Check if watermark lag alert was triggered
+          ALERT_COUNT=$(curl -s http://alertmanager:9093/api/v2/alerts | jq '[.[] | select(.labels.alertname=="FlinkWatermarkDrift")] | length')
+          
+          if [ "$WATERMARK_LAG" -gt 10000 ] && [ "$ALERT_COUNT" -gt 0 ]; then
+            echo "PASS: Clock skew detected, watermark lag increased to $WATERMARK_LAG ms, alert triggered"
+            exit 0
+          else
+            echo "FAIL: Watermark lag: $WATERMARK_LAG ms, Alerts: $ALERT_COUNT"
+            exit 1
+          fi
+      restartPolicy: Never
+  backoffLimit: 2
+
+---
+# Expected Alert Rule (for reference)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: expected-alert-watermark-drift
+  namespace: nexus-platform
+data:
+  alert.yaml: |
+    groups:
+      - name: flink_watermark
+        interval: 15s
+        rules:
+          - alert: FlinkWatermarkDrift
+            expr: flink_taskmanager_job_task_operator_watermarkLag > 10000
+            for: 30s
+            labels:
+              severity: warning
+              component: flink
+            annotations:
+              summary: "Flink watermark lag exceeds 10 seconds"
+              description: "Task {{ $labels.task_name }} has watermark lag of {{ $value }}ms"

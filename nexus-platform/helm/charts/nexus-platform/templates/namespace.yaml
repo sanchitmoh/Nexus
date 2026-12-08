@@ -1,0 +1,12 @@
+{{- if .Values.namespaceCreate }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexus-platform.labels" . | nindent 4 }}
+    environment: {{ .Values.global.environment }}
+    kubernetes.io/metadata.name: {{ .Release.Namespace }}
+  annotations:
+    helm.sh/resource-policy: keep
+{{- end }}

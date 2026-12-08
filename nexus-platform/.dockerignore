@@ -1,0 +1,21 @@
+# Build outputs and caches
+**/target/
+**/__pycache__/
+**/*.py[cod]
+**/.pytest_cache/
+**/.venv/
+**/node_modules/
+
+# Git and IDE metadata
+.git/
+.github/
+.idea/
+.vscode/
+*.iml
+
+# Test & runtime artifacts
+k6/results/
+pacts/pacts/
+*.log
+*.tmp
+.DS_Store

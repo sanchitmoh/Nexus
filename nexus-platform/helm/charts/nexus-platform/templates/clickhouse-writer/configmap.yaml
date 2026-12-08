@@ -1,0 +1,84 @@
+{{- if .Values.clickhouse-writer.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "nexus-platform.fullname" . }}-clickhouse-writer-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexus-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: clickhouse-writer
+data:
+  # Kafka Consumer Configuration
+  KAFKA_CONSUMER_GROUP_ID: "clickhouse-writer-group"
+  KAFKA_AUTO_OFFSET_RESET: "earliest"
+  KAFKA_ENABLE_AUTO_COMMIT: "false"
+  KAFKA_MAX_POLL_RECORDS: "500"
+  KAFKA_SESSION_TIMEOUT_MS: "30000"
+  KAFKA_MAX_POLL_INTERVAL_MS: "300000"
+  
+  # Kafka Topics
+  KAFKA_TOPIC_TRACES: "raw.traces"
+  KAFKA_TOPIC_METRICS: "raw.metrics"
+  KAFKA_TOPIC_LOGS: "raw.logs"
+  KAFKA_TOPIC_DLQ: "clickhouse-writer.dlq"
+  
+  # ClickHouse Writer Configuration
+  CLICKHOUSE_BATCH_SIZE: "10000"
+  CLICKHOUSE_FLUSH_INTERVAL_MS: "5000"
+  CLICKHOUSE_MAX_RETRIES: "3"
+  CLICKHOUSE_RETRY_BACKOFF_MS: "1000"
+  CLICKHOUSE_CONNECTION_TIMEOUT_MS: "30000"
+  CLICKHOUSE_SOCKET_TIMEOUT_MS: "60000"
+  CLICKHOUSE_MAX_CONNECTIONS: "10"
+  
+  # ClickHouse Tables
+  CLICKHOUSE_TABLE_TRACES: "nexus.traces"
+  CLICKHOUSE_TABLE_METRICS: "nexus.metrics"
+  CLICKHOUSE_TABLE_LOGS: "nexus.logs"
+  
+  # Bloom Filter Configuration (Deduplication)
+  BLOOM_FILTER_ENABLED: "true"
+  BLOOM_FILTER_EXPECTED_INSERTIONS: "100000000"
+  BLOOM_FILTER_FPP: "0.01"
+  BLOOM_FILTER_TTL_HOURS: "24"
+  
+  # DLQ Configuration
+  DLQ_ENABLED: "true"
+  DLQ_MAX_RETRIES: "3"
+  
+  # Protobuf Configuration
+  PROTOBUF_ENABLED: "true"
+  PROTOBUF_FALLBACK_JSON: "true"
+  
+  # Compression
+  CLICKHOUSE_COMPRESSION: "lz4"
+  KAFKA_COMPRESSION_TYPE: "lz4"
+  
+  # Metrics & Monitoring
+  METRICS_ENABLED: "true"
+  METRICS_INTERVAL_SECONDS: "30"
+  
+  # Actuator Configuration
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,info,metrics,prometheus"
+  MANAGEMENT_HEALTH_PROBES_ENABLED: "true"
+  MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: "when-authorized"
+  MANAGEMENT_METRICS_EXPORT_PROMETHEUS_ENABLED: "true"
+  
+  # Logging
+  LOGGING_LEVEL_ROOT: "INFO"
+  LOGGING_LEVEL_COM_NEXUS: "DEBUG"
+  LOGGING_LEVEL_COM_CLICKHOUSE: "INFO"
+  LOGGING_LEVEL_ORG_APACHE_KAFKA: "WARN"
+  LOGGING_PATTERN_CONSOLE: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+  
+  # Performance Tuning
+  ASYNC_WRITES_ENABLED: "true"
+  ASYNC_WRITES_QUEUE_SIZE: "10000"
+  PARALLEL_WRITES: "4"
+  
+  # Circuit Breaker
+  CIRCUIT_BREAKER_ENABLED: "true"
+  CIRCUIT_BREAKER_FAILURE_THRESHOLD: "5"
+  CIRCUIT_BREAKER_TIMEOUT_SECONDS: "30"
+  CIRCUIT_BREAKER_RESET_TIMEOUT_SECONDS: "60"
+{{- end }}

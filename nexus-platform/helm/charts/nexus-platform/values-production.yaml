@@ -1,0 +1,241 @@
+# Production environment values for NexusObserver
+global:
+  environment: production
+  domain: nexusobserver.com
+  storageClass: gp3
+  imageRegistry: ghcr.io
+  imagePullSecrets:
+    - name: nexus-registry-secret
+
+  kafka:
+    bootstrapServers: kafka-0.kafka-headless:9092
+    replicationFactor: 3
+    partitions: 128
+
+  clickhouse:
+    host: clickhouse
+    port: 9000
+    database: nexus
+    user: default
+
+  postgres:
+    host: postgresql
+    port: 5432
+    database: nexus
+    user: nexus
+
+secrets: {}
+
+ingestion-gateway:
+  enabled: true
+  replicaCount: 3
+  image:
+    repository: nexusobserver/ingestion-gateway
+    tag: "1.0.0"
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2000m
+      memory: 2Gi
+  autoscaling:
+    enabled: true
+    minReplicas: 3
+    maxReplicas: 15
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+  env:
+    SPRING_PROFILES_ACTIVE: "kubernetes,production"
+    JAVA_OPTS: "-XX:+UseZGC -XX:MaxRAMPercentage=75.0"
+
+clickhouse-writer:
+  enabled: true
+  replicaCount: 3
+  image:
+    repository: nexusobserver/clickhouse-writer
+    tag: "1.0.0"
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2000m
+      memory: 2Gi
+  env:
+    SPRING_PROFILES_ACTIVE: "kubernetes,production"
+    BATCH_SIZE: "10000"
+    FLUSH_INTERVAL_MS: "5000"
+
+query-api:
+  enabled: true
+  replicaCount: 3
+  image:
+    repository: nexusobserver/query-api
+    tag: "1.0.0"
+    pullPolicy: IfNotPresent
+  ingress:
+    enabled: true
+    className: nginx
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt-prod
+    cors:
+      enabled: false
+    auth:
+      enabled: false
+    hosts:
+      - host: api.nexusobserver.com
+        paths:
+          - path: /
+            pathType: Prefix
+    tls:
+      - secretName: nexus-prod-api-tls
+        hosts:
+          - api.nexusobserver.com
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2000m
+      memory: 2Gi
+  env:
+    SPRING_PROFILES_ACTIVE: "kubernetes,production"
+
+flink:
+  enabled: true
+  jobmanager:
+    replicaCount: 1
+    resources:
+      requests:
+        cpu: 1000m
+        memory: 2Gi
+      limits:
+        cpu: 2000m
+        memory: 4Gi
+  taskmanager:
+    replicaCount: 4
+    taskSlots: 4
+    resources:
+      requests:
+        cpu: 2000m
+        memory: 4Gi
+      limits:
+        cpu: 4000m
+        memory: 8Gi
+  checkpointing:
+    enabled: true
+    storageClass: gp3
+    size: 100Gi
+    interval: 60000
+    minPauseBetween: 5000
+    timeout: 600000
+  savepoints:
+    storageClass: gp3
+    size: 100Gi
+
+ai-orchestrator:
+  enabled: true
+  api:
+    replicaCount: 2
+    image:
+      repository: nexusobserver/ai-orchestrator
+      tag: "1.0.0"
+      pullPolicy: IfNotPresent
+    resources:
+      requests:
+        cpu: 500m
+        memory: 1Gi
+      limits:
+        cpu: 2000m
+        memory: 2Gi
+  worker:
+    replicaCount: 3
+    image:
+      repository: nexusobserver/ai-orchestrator
+      tag: "1.0.0"
+      pullPolicy: IfNotPresent
+    resources:
+      requests:
+        cpu: 1000m
+        memory: 2Gi
+      limits:
+        cpu: 4000m
+        memory: 4Gi
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 10
+    workerMinReplicas: 3
+    workerMaxReplicas: 20
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+
+vector-indexer:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: nexusobserver/vector-indexer
+    tag: "1.0.0"
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: 2000m
+      memory: 2Gi
+
+kafka:
+  enabled: true
+  replicaCount: 3
+  auth:
+    enabled: true
+  persistence:
+    enabled: true
+    storageClass: gp3
+    size: 100Gi
+  zookeeper:
+    enabled: true
+    replicaCount: 3
+    persistence:
+      enabled: true
+      size: 10Gi
+
+postgresql:
+  enabled: true
+  primary:
+    persistence:
+      enabled: true
+      storageClass: gp3
+      size: 50Gi
+
+redis:
+  enabled: true
+  auth:
+    enabled: true
+  master:
+    persistence:
+      enabled: true
+      size: 10Gi
+
+clickhouse:
+  enabled: true
+  shards: 1
+  replicaCount: 3
+  persistence:
+    enabled: true
+    storageClass: gp3
+    size: 500Gi
+  zookeeper:
+    enabled: true
+
+minio:
+  enabled: true
+  mode: distributed
+  persistence:
+    enabled: true
+    storageClass: gp3
+    size: 100Gi

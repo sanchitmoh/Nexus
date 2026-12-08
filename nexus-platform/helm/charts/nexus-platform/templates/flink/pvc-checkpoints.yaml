@@ -1,0 +1,21 @@
+{{- if and .Values.flink.enabled .Values.flink.checkpointing.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "nexus-platform.fullname" . }}-flink-checkpoints
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexus-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: flink
+spec:
+  accessModes:
+  - ReadWriteMany
+  {{- if .Values.flink.checkpointing.storageClass }}
+  storageClassName: {{ .Values.flink.checkpointing.storageClass }}
+  {{- else if .Values.global.storageClass }}
+  storageClassName: {{ .Values.global.storageClass }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.flink.checkpointing.size | default "50Gi" }}
+{{- end }}

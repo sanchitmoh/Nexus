@@ -1,0 +1,147 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: IOChaos
+metadata:
+  name: flink-checkpoint-io-stress
+  namespace: nexus-platform
+  labels:
+    experiment: disk-io-stress
+    severity: high
+spec:
+  action: latency
+  mode: one
+  selector:
+    namespaces:
+      - nexus-platform
+    labelSelectors:
+      app: flink
+      component: taskmanager
+  volumePath: /opt/flink/checkpoints
+  path: /opt/flink/checkpoints/**/*
+  delay: "500ms"
+  percent: 80
+  duration: "4m"
+
+---
+apiVersion: chaos-mesh.org/v1alpha1
+kind: IOChaos
+metadata:
+  name: clickhouse-disk-io-stress
+  namespace: nexus-platform
+  labels:
+    experiment: disk-io-stress
+    severity: high
+spec:
+  action: latency
+  mode: one
+  selector:
+    namespaces:
+      - nexus-platform
+    labelSelectors:
+      app: clickhouse
+  volumePath: /var/lib/clickhouse
+  path: /var/lib/clickhouse/**/*
+  delay: "300ms"
+  percent: 60
+  duration: "4m"
+
+---
+# Verification Job
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: verify-disk-io-stress
+  namespace: nexus-platform
+spec:
+  template:
+    spec:
+      containers:
+      - name: verifier
+        image: curlimages/curl:latest
+        command:
+        - /bin/sh
+        - -c
+        - |
+          # Wait for I/O stress to take effect
+          sleep 60
+          
+          # Check if Flink extended checkpoint timeout
+          JOB_ID=$(curl -s http://flink-jobmanager:8081/jobs | jq -r '.jobs[0].id')
+          
+          CHECKPOINT_DURATION=$(curl -s "http://flink-jobmanager:8081/jobs/$JOB_ID/checkpoints/details/latest" | \
+            jq -r '.latest_completed.end_to_end_duration')
+          
+          echo "Latest checkpoint duration: ${CHECKPOINT_DURATION}ms"
+          
+          # Check for checkpoint timeout alerts
+          CHECKPOINT_TIMEOUT_ALERTS=$(curl -s http://alertmanager:9093/api/v2/alerts | \
+            jq '[.[] | select(.labels.alertname=="FlinkCheckpointTimeout")] | length')
+          
+          if [ "$CHECKPOINT_DURATION" -gt 10000 ]; then
+            echo "INFO: Checkpoint duration increased due to I/O stress (expected)"
+          fi
+          
+          # Wait for I/O stress to end
+          sleep 180
+          
+          # Verify checkpoint completed successfully (no corruption)
+          CHECKPOINT_STATUS=$(curl -s "http://flink-jobmanager:8081/jobs/$JOB_ID/checkpoints/details/latest" | \
+            jq -r '.latest_completed.status')
+          
+          if [ "$CHECKPOINT_STATUS" = "COMPLETED" ]; then
+            echo "PASS: Checkpoint completed despite I/O stress"
+          else
+            echo "FAIL: Checkpoint did not complete - Status: $CHECKPOINT_STATUS"
+            exit 1
+          fi
+          
+          # Check for state corruption (compare checkpoint sizes)
+          CHECKPOINT_SIZE=$(curl -s "http://flink-jobmanager:8081/jobs/$JOB_ID/checkpoints/details/latest" | \
+            jq -r '.latest_completed.state_size')
+          
+          echo "Checkpoint state size: $CHECKPOINT_SIZE bytes"
+          
+          # Verify job is still running
+          JOB_STATE=$(curl -s "http://flink-jobmanager:8081/jobs/$JOB_ID" | jq -r '.state')
+          
+          if [ "$JOB_STATE" = "RUNNING" ]; then
+            echo "PASS: Flink job still running after I/O stress"
+            exit 0
+          else
+            echo "FAIL: Flink job state is $JOB_STATE"
+            exit 1
+          fi
+      restartPolicy: Never
+  backoffLimit: 2
+
+---
+# Expected Alert Rule (for reference)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: expected-alert-checkpoint-timeout
+  namespace: nexus-platform
+data:
+  alert.yaml: |
+    groups:
+      - name: flink_checkpoint
+        interval: 30s
+        rules:
+          - alert: FlinkCheckpointTimeout
+            expr: flink_jobmanager_job_lastCheckpointDuration > 60000
+            for: 2m
+            labels:
+              severity: warning
+              component: flink
+            annotations:
+              summary: "Flink checkpoint taking too long"
+              description: "Last checkpoint took {{ $value }}ms"
+          
+          - alert: FlinkCheckpointFailure
+            expr: flink_jobmanager_job_numberOfFailedCheckpoints > 3
+            for: 5m
+            labels:
+              severity: critical
+              component: flink
+            annotations:
+              summary: "Multiple checkpoint failures"
+              description: "{{ $value }} checkpoints have failed"

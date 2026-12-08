@@ -1,0 +1,29 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: query-api
+  main:
+    banner-mode: "off"
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: non_null
+
+nexus:
+  clickhouse:
+    url: ${CLICKHOUSE_JDBC_URL:jdbc:clickhouse://localhost:8123/nexus}
+    driver-class-name: com.clickhouse.jdbc.ClickHouseDriver
+    username: ${CLICKHOUSE_USER:default}
+    password: ${CLICKHOUSE_PASSWORD:}
+  postgres:
+    url: ${POSTGRES_URL:jdbc:postgresql://localhost:5432/nexus}
+    username: ${POSTGRES_USER:nexus_dev}
+    password: ${POSTGRES_PASSWORD:nexus_dev}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus

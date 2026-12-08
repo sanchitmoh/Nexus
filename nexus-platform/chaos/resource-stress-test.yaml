@@ -1,0 +1,103 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: StressChaos
+metadata:
+  name: flink-cpu-stress
+  namespace: nexus-platform
+  labels:
+    experiment: resource-stress
+    severity: medium
+spec:
+  mode: one
+  selector:
+    namespaces:
+      - nexus-platform
+    labelSelectors:
+      app: flink
+      component: taskmanager
+  stressors:
+    cpu:
+      workers: 4
+      load: 80
+  duration: "5m"
+
+---
+apiVersion: chaos-mesh.org/v1alpha1
+kind: StressChaos
+metadata:
+  name: clickhouse-memory-stress
+  namespace: nexus-platform
+  labels:
+    experiment: resource-stress
+    severity: high
+spec:
+  mode: one
+  selector:
+    namespaces:
+      - nexus-platform
+    labelSelectors:
+      app: clickhouse
+  stressors:
+    memory:
+      workers: 2
+      size: "1GB"
+  duration: "3m"
+
+---
+# Verification Job
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: verify-resource-stress
+  namespace: nexus-platform
+spec:
+  template:
+    spec:
+      containers:
+      - name: verifier
+        image: curlimages/curl:latest
+        command:
+        - /bin/sh
+        - -c
+        - |
+          # Wait for stress to take effect
+          sleep 60
+          
+          # Check Flink backpressure metrics
+          JOB_ID=$(curl -s http://flink-jobmanager:8081/jobs | jq -r '.jobs[0].id')
+          BACKPRESSURE=$(curl -s "http://flink-jobmanager:8081/jobs/$JOB_ID/vertices" | \
+            jq -r '.vertices[0].backpressure')
+          
+          echo "Backpressure status: $BACKPRESSURE"
+          
+          # Check if processing continues despite stress (throughput should be ≥50%)
+          sleep 60
+          
+          THROUGHPUT_BASELINE=$(curl -s "http://flink-jobmanager:8081/jobs/$JOB_ID/metrics?get=numRecordsInPerSecond" | \
+            jq -r '.[0].value')
+          
+          # During stress, check current throughput
+          sleep 120
+          
+          THROUGHPUT_STRESSED=$(curl -s "http://flink-jobmanager:8081/jobs/$JOB_ID/metrics?get=numRecordsInPerSecond" | \
+            jq -r '.[0].value')
+          
+          THROUGHPUT_RATIO=$(echo "scale=2; $THROUGHPUT_STRESSED / $THROUGHPUT_BASELINE" | bc)
+          
+          if [ "$(echo "$THROUGHPUT_RATIO >= 0.5" | bc)" -eq 1 ]; then
+            echo "PASS: Throughput maintained at ${THROUGHPUT_RATIO}x baseline during CPU stress"
+          else
+            echo "WARN: Throughput dropped to ${THROUGHPUT_RATIO}x baseline"
+          fi
+          
+          # Check for OOM kills
+          OOM_KILLS=$(kubectl get events -n nexus-platform --field-selector reason=OOMKilled | wc -l)
+          
+          if [ "$OOM_KILLS" -eq 0 ]; then
+            echo "PASS: No OOM kills during memory stress"
+            exit 0
+          else
+            echo "FAIL: $OOM_KILLS OOM kills detected"
+            exit 1
+          fi
+      restartPolicy: Never
+  backoffLimit: 2

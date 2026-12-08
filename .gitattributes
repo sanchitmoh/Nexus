@@ -1,0 +1,290 @@
+# ============================================================================
+# Git Attributes - Line Endings & File Handling
+# ============================================================================
+
+# Auto detect text files and normalize line endings to LF
+* text=auto eol=lf
+
+# ============================================================================
+# SOURCE CODE
+# ============================================================================
+
+# Java
+*.java text eol=lf
+*.class binary
+*.jar binary
+*.war binary
+
+# Kotlin
+*.kt text eol=lf
+*.kts text eol=lf
+
+# Groovy
+*.groovy text eol=lf
+*.gradle text eol=lf
+
+# Python
+*.py text eol=lf
+*.pyw text eol=lf
+*.pyx text eol=lf
+*.pxd text eol=lf
+*.pxi text eol=lf
+
+# JavaScript/TypeScript
+*.js text eol=lf
+*.jsx text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+
+# ============================================================================
+# CONFIGURATION FILES
+# ============================================================================
+
+# YAML
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# JSON
+*.json text eol=lf
+*.jsonc text eol=lf
+
+# XML
+*.xml text eol=lf
+*.xsd text eol=lf
+*.xsl text eol=lf
+
+# Properties
+*.properties text eol=lf
+*.cfg text eol=lf
+*.conf text eol=lf
+*.config text eol=lf
+*.ini text eol=lf
+
+# TOML
+*.toml text eol=lf
+
+# Environment files
+.env text eol=lf
+.env.* text eol=lf
+
+# ============================================================================
+# SQL & DATABASE
+# ============================================================================
+
+*.sql text eol=lf
+*.ddl text eol=lf
+*.dml text eol=lf
+
+# ============================================================================
+# DOCUMENTATION
+# ============================================================================
+
+*.md text eol=lf
+*.markdown text eol=lf
+*.txt text eol=lf
+*.adoc text eol=lf
+*.rst text eol=lf
+
+# ============================================================================
+# SCRIPTS
+# ============================================================================
+
+# Shell scripts
+*.sh text eol=lf
+*.bash text eol=lf
+*.zsh text eol=lf
+*.fish text eol=lf
+
+# Batch scripts
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# ============================================================================
+# WEB FILES
+# ============================================================================
+
+# HTML/CSS
+*.html text eol=lf
+*.htm text eol=lf
+*.css text eol=lf
+*.scss text eol=lf
+*.sass text eol=lf
+*.less text eol=lf
+
+# SVG
+*.svg text eol=lf
+
+# ============================================================================
+# PROTO FILES
+# ============================================================================
+
+*.proto text eol=lf
+
+# ============================================================================
+# BUILD FILES
+# ============================================================================
+
+# Maven
+pom.xml text eol=lf
+settings.xml text eol=lf
+
+# Gradle
+build.gradle text eol=lf
+settings.gradle text eol=lf
+gradle.properties text eol=lf
+gradlew text eol=lf
+gradlew.bat text eol=crlf
+
+# Make
+Makefile text eol=lf
+*.mk text eol=lf
+
+# ============================================================================
+# DOCKER
+# ============================================================================
+
+Dockerfile text eol=lf
+*.dockerfile text eol=lf
+docker-compose*.yml text eol=lf
+.dockerignore text eol=lf
+
+# ============================================================================
+# CI/CD
+# ============================================================================
+
+.gitlab-ci.yml text eol=lf
+Jenkinsfile text eol=lf
+azure-pipelines.yml text eol=lf
+.travis.yml text eol=lf
+.circleci/* text eol=lf
+
+# ============================================================================
+# GIT
+# ============================================================================
+
+.gitignore text eol=lf
+.gitattributes text eol=lf
+.gitmodules text eol=lf
+
+# ============================================================================
+# BINARY FILES
+# ============================================================================
+
+# Archives
+*.zip binary
+*.tar binary
+*.gz binary
+*.tgz binary
+*.bz2 binary
+*.7z binary
+*.rar binary
+
+# Images
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.svg binary
+*.webp binary
+*.bmp binary
+
+# Fonts
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.eot binary
+
+# Executables
+*.exe binary
+*.dll binary
+*.so binary
+*.dylib binary
+
+# Java bytecode
+*.class binary
+*.jar binary
+*.war binary
+*.ear binary
+
+# Python bytecode
+*.pyc binary
+*.pyo binary
+*.pyd binary
+
+# Documents
+*.pdf binary
+*.doc binary
+*.docx binary
+*.xls binary
+*.xlsx binary
+*.ppt binary
+*.pptx binary
+
+# Audio/Video
+*.mp3 binary
+*.mp4 binary
+*.wav binary
+*.avi binary
+*.mov binary
+
+# ============================================================================
+# LINGUIST OVERRIDES (GitHub language detection)
+# ============================================================================
+
+# Exclude generated files from stats
+**/target/** linguist-generated=true
+**/build/** linguist-generated=true
+**/.gradle/** linguist-generated=true
+**/node_modules/** linguist-vendored=true
+**/generated/** linguist-generated=true
+
+# Mark SQL as data (not code)
+*.sql linguist-detectable=true linguist-language=SQL
+
+# Mark documentation
+docs/** linguist-documentation=true
+*.md linguist-documentation=true
+
+# ============================================================================
+# DIFF HANDLING
+# ============================================================================
+
+# Java: Use better diff for class definitions
+*.java diff=java
+
+# Python: Use better diff
+*.py diff=python
+
+# Proto files
+*.proto diff=protobuf
+
+# ============================================================================
+# MERGE STRATEGIES
+# ============================================================================
+
+# Never merge these files, always use ours
+.gitignore merge=ours
+.gitattributes merge=ours
+
+# ============================================================================
+# ENCODING
+# ============================================================================
+
+# Ensure UTF-8 encoding for text files
+*.java text encoding=UTF-8
+*.xml text encoding=UTF-8
+*.properties text encoding=UTF-8
+*.yml text encoding=UTF-8
+*.yaml text encoding=UTF-8
+*.json text encoding=UTF-8
+*.sql text encoding=UTF-8
+*.proto text encoding=UTF-8
+
+# ============================================================================
+# END OF .gitattributes
+# ============================================================================

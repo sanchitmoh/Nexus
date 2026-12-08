@@ -1,0 +1,158 @@
+{{- if .Values.clickhouse-writer.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "nexus-platform.fullname" . }}-clickhouse-writer
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexus-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: clickhouse-writer
+spec:
+  {{- if not .Values.clickhouse-writer.autoscaling.enabled }}
+  replicas: {{ .Values.clickhouse-writer.replicaCount }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "nexus-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: clickhouse-writer
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/clickhouse-writer/configmap.yaml") . | sha256sum }}
+        checksum/secret: {{ include (print $.Template.BasePath "/secrets.yaml") . | sha256sum }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9090"
+        prometheus.io/path: "/actuator/prometheus"
+      labels:
+        {{- include "nexus-platform.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: clickhouse-writer
+        version: {{ .Values.clickhouse-writer.image.tag | quote }}
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "nexus-platform.fullname" . }}-clickhouse-writer
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: clickhouse-writer
+        image: "{{ .Values.global.imageRegistry }}/{{ .Values.clickhouse-writer.image.repository }}:{{ .Values.clickhouse-writer.image.tag }}"
+        imagePullPolicy: {{ .Values.clickhouse-writer.image.pullPolicy }}
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+          readOnlyRootFilesystem: true
+        ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+        - name: metrics
+          containerPort: 9090
+          protocol: TCP
+        env:
+        - name: SPRING_PROFILES_ACTIVE
+          value: {{ .Values.clickhouse-writer.env.SPRING_PROFILES_ACTIVE | quote }}
+        - name: KAFKA_BOOTSTRAP_SERVERS
+          value: {{ include "nexus-platform.kafkaBootstrapServers" . | quote }}
+        - name: CLICKHOUSE_URL
+          value: "jdbc:clickhouse://{{ include "nexus-platform.clickhouseHost" . }}:{{ .Values.global.clickhouse.port }}/{{ .Values.global.clickhouse.database }}"
+        - name: CLICKHOUSE_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "nexus-platform.fullname" . }}-secrets
+              key: clickhouse-username
+        - name: CLICKHOUSE_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "nexus-platform.fullname" . }}-secrets
+              key: clickhouse-password
+        - name: REDIS_HOST
+          value: {{ include "nexus-platform.redisHost" . | quote }}
+        - name: BATCH_SIZE
+          value: {{ .Values.clickhouse-writer.env.BATCH_SIZE | quote }}
+        - name: FLUSH_INTERVAL_MS
+          value: {{ .Values.clickhouse-writer.env.FLUSH_INTERVAL_MS | quote }}
+        - name: JAVA_OPTS
+          value: "-XX:+UseG1GC -XX:MaxRAMPercentage=75.0 -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp/heapdump.hprof"
+        - name: OTEL_SERVICE_NAME
+          value: "clickhouse-writer"
+        - name: OTEL_EXPORTER_OTLP_ENDPOINT
+          value: "http://{{ include "nexus-platform.fullname" . }}-otel-collector:4317"
+        envFrom:
+        - configMapRef:
+            name: {{ include "nexus-platform.fullname" . }}-clickhouse-writer-config
+        livenessProbe:
+          httpGet:
+            path: /actuator/health/liveness
+            port: http
+          initialDelaySeconds: 90
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          initialDelaySeconds: 45
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        startupProbe:
+          httpGet:
+            path: /actuator/health/readiness
+            port: http
+          initialDelaySeconds: 15
+          periodSeconds: 5
+          failureThreshold: 30
+        resources:
+          {{- toYaml .Values.clickhouse-writer.resources | nindent 10 }}
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: logs
+          mountPath: /var/log
+        - name: cache
+          mountPath: /app/cache
+      volumes:
+      - name: tmp
+        emptyDir: {}
+      - name: logs
+        emptyDir: {}
+      - name: cache
+        emptyDir:
+          sizeLimit: 1Gi
+      {{- with .Values.clickhouse-writer.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.clickhouse-writer.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.clickhouse-writer.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      topologySpreadConstraints:
+      - maxSkew: 1
+        topologyKey: kubernetes.io/hostname
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            {{- include "nexus-platform.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: clickhouse-writer
+      - maxSkew: 1
+        topologyKey: topology.kubernetes.io/zone
+        whenUnsatisfiable: ScheduleAnyway
+        labelSelector:
+          matchLabels:
+            {{- include "nexus-platform.selectorLabels" . | nindent 12 }}
+            app.kubernetes.io/component: clickhouse-writer
+{{- end }}

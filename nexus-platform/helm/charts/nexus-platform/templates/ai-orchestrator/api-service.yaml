@@ -1,0 +1,28 @@
+{{- if .Values.ai-orchestrator.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "nexus-platform.fullname" . }}-ai-orchestrator-api
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexus-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ai-orchestrator-api
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "9090"
+    prometheus.io/path: "/actuator/prometheus"
+spec:
+  type: {{ .Values.ai-orchestrator.api.service.type | default "ClusterIP" }}
+  ports:
+  - port: {{ .Values.ai-orchestrator.api.service.port | default 8080 }}
+    targetPort: http
+    protocol: TCP
+    name: http
+  - port: {{ .Values.ai-orchestrator.api.service.metricsPort | default 9090 }}
+    targetPort: metrics
+    protocol: TCP
+    name: metrics
+  selector:
+    {{- include "nexus-platform.selectorLabels" . | nindent 4 }}
+    app.kubernetes.io/component: ai-orchestrator-api
+{{- end }}

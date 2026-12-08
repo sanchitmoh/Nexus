@@ -1,0 +1,77 @@
+{{- if .Values.vector-indexer.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "nexus-platform.fullname" . }}-vector-indexer-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexus-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: vector-indexer
+data:
+  # Vector Dimensions
+  VECTOR_DIMENSION: "768"
+  EMBEDDING_MODEL: "sentence-transformers/all-mpnet-base-v2"
+  
+  # Milvus Collection Configuration
+  MILVUS_INDEX_TYPE: "IVF_FLAT"
+  MILVUS_METRIC_TYPE: "COSINE"
+  MILVUS_NLIST: "1024"
+  MILVUS_NPROBE: "16"
+  MILVUS_CONSISTENCY_LEVEL: "Strong"
+  
+  # Batch Processing
+  BATCH_SIZE: "1000"
+  BATCH_FLUSH_INTERVAL_MS: "5000"
+  MAX_BATCH_WAIT_MS: "10000"
+  
+  # Kafka Consumer Configuration
+  KAFKA_AUTO_OFFSET_RESET: "earliest"
+  KAFKA_ENABLE_AUTO_COMMIT: "false"
+  KAFKA_MAX_POLL_RECORDS: "500"
+  KAFKA_SESSION_TIMEOUT_MS: "30000"
+  KAFKA_MAX_POLL_INTERVAL_MS: "300000"
+  
+  # Vector Processing
+  VECTOR_NORMALIZATION_ENABLED: "true"
+  VECTOR_VALIDATION_ENABLED: "true"
+  VECTOR_DIMENSION_CHECK: "true"
+  
+  # Indexing Strategy
+  INDEX_BUILD_THRESHOLD: "10000"
+  INDEX_REBUILD_INTERVAL_HOURS: "24"
+  INCREMENTAL_INDEXING_ENABLED: "true"
+  
+  # Search Configuration
+  SEARCH_TOPK: "100"
+  SEARCH_NPROBE: "16"
+  SEARCH_TIMEOUT_MS: "5000"
+  
+  # Cache Configuration
+  VECTOR_CACHE_ENABLED: "true"
+  VECTOR_CACHE_SIZE: "10000"
+  VECTOR_CACHE_TTL_SECONDS: "3600"
+  QUERY_CACHE_ENABLED: "true"
+  QUERY_CACHE_SIZE: "1000"
+  QUERY_CACHE_TTL_SECONDS: "300"
+  
+  # Performance Tuning
+  PARALLEL_WORKERS: "4"
+  ASYNC_INDEXING_ENABLED: "true"
+  BULK_INSERT_ENABLED: "true"
+  BULK_INSERT_SIZE: "5000"
+  
+  # Monitoring
+  METRICS_COLLECTION_ENABLED: "true"
+  METRICS_EXPORT_INTERVAL_SECONDS: "60"
+  INDEXING_STATS_ENABLED: "true"
+  
+  # Error Handling
+  RETRY_MAX_ATTEMPTS: "3"
+  RETRY_BACKOFF_MS: "1000"
+  DEAD_LETTER_QUEUE_ENABLED: "true"
+  DLQ_TOPIC: "vector-indexer-dlq"
+  
+  # Health Checks
+  MILVUS_HEALTH_CHECK_ENABLED: "true"
+  MILVUS_HEALTH_CHECK_INTERVAL_SECONDS: "30"
+{{- end }}

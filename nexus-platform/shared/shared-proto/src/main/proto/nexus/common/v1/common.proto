@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package nexus.common.v1;
+
+option java_multiple_files = true;
+option java_outer_classname = "CommonProto";
+option java_package = "com.nexus.proto.common.v1";
+
+message TenantContext {
+  string tenant_id = 1;
+  string service_name = 2;
+  string environment = 3;
+  map<string, string> attributes = 4;
+}
+
+message EventMetadata {
+  string event_id = 1;
+  string route_key = 2;
+  int64 observed_at_unix_nano = 3;
+  string schema_version = 4;
+  string source = 5;
+  map<string, string> tags = 6;
+}
+
+message TraceContext {
+  string trace_id = 1;
+  string span_id = 2;
+  string parent_span_id = 3;
+}

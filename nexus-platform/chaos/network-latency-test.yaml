@@ -1,0 +1,137 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: inter-service-latency
+  namespace: nexus-platform
+  labels:
+    experiment: network-latency
+    severity: medium
+spec:
+  action: delay
+  mode: all
+  selector:
+    namespaces:
+      - nexus-platform
+    labelSelectors:
+      app: ingestion-gateway
+  delay:
+    latency: "500ms"
+    correlation: "50"
+    jitter: "100ms"
+  direction: both
+  duration: "3m"
+
+---
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: clickhouse-write-latency
+  namespace: nexus-platform
+  labels:
+    experiment: network-latency
+    severity: medium
+spec:
+  action: delay
+  mode: one
+  selector:
+    namespaces:
+      - nexus-platform
+    labelSelectors:
+      app: clickhouse-writer
+  target:
+    mode: one
+    selector:
+      namespaces:
+        - nexus-platform
+      labelSelectors:
+        app: clickhouse
+  delay:
+    latency: "300ms"
+    correlation: "75"
+    jitter: "50ms"
+  direction: to
+  duration: "3m"
+
+---
+# Verification Job
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: verify-network-latency
+  namespace: nexus-platform
+spec:
+  template:
+    spec:
+      containers:
+      - name: verifier
+        image: curlimages/curl:latest
+        command:
+        - /bin/sh
+        - -c
+        - |
+          # Wait for latency injection
+          sleep 30
+          
+          # Check if timeout alerts were triggered
+          TIMEOUT_ALERTS=$(curl -s http://alertmanager:9093/api/v2/alerts | \
+            jq '[.[] | select(.labels.alertname=="HighRequestLatency")] | length')
+          
+          echo "Timeout alerts triggered: $TIMEOUT_ALERTS"
+          
+          # Check exponential backoff in logs
+          sleep 60
+          
+          RETRY_LOGS=$(kubectl logs -n nexus-platform -l app=clickhouse-writer --tail=100 | \
+            grep -c "Retrying with exponential backoff" || echo 0)
+          
+          if [ "$RETRY_LOGS" -gt 0 ]; then
+            echo "PASS: Exponential backoff detected in logs ($RETRY_LOGS occurrences)"
+          else
+            echo "WARN: No exponential backoff logs found"
+          fi
+          
+          # Check for cascading failures (circuit breaker should prevent)
+          CIRCUIT_BREAKER_OPEN=$(curl -s http://prometheus:9090/api/v1/query?query='resilience4j_circuitbreaker_state{state="open"}' | \
+            jq -r '.data.result | length')
+          
+          if [ "$CIRCUIT_BREAKER_OPEN" -gt 0 ]; then
+            echo "PASS: Circuit breaker prevented cascading failures"
+          else
+            echo "INFO: No circuit breakers opened"
+          fi
+          
+          # Verify services still responsive (degraded but not failed)
+          GATEWAY_HEALTH=$(curl -s -o /dev/null -w "%{http_code}" http://ingestion-gateway:8080/actuator/health)
+          WRITER_HEALTH=$(curl -s -o /dev/null -w "%{http_code}" http://clickhouse-writer:8080/actuator/health)
+          
+          if [ "$GATEWAY_HEALTH" -eq 200 ] && [ "$WRITER_HEALTH" -eq 200 ]; then
+            echo "PASS: Services remained responsive despite latency"
+            exit 0
+          else
+            echo "FAIL: Service health checks failed - Gateway: $GATEWAY_HEALTH, Writer: $WRITER_HEALTH"
+            exit 1
+          fi
+      restartPolicy: Never
+  backoffLimit: 2
+
+---
+# Expected Alert Rule (for reference)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: expected-alert-high-latency
+  namespace: nexus-platform
+data:
+  alert.yaml: |
+    groups:
+      - name: latency
+        interval: 15s
+        rules:
+          - alert: HighRequestLatency
+            expr: histogram_quantile(0.95, rate(http_server_requests_seconds_bucket[1m])) > 0.5
+            for: 1m
+            labels:
+              severity: warning
+            annotations:
+              summary: "High request latency detected"
+              description: "95th percentile latency is {{ $value }}s"

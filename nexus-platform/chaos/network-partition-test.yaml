@@ -1,0 +1,93 @@
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: kafka-partition-test
+  namespace: nexus-platform
+  labels:
+    experiment: network-partition
+    severity: high
+spec:
+  action: partition
+  mode: one
+  selector:
+    namespaces:
+      - nexus-platform
+    labelSelectors:
+      app: kafka
+  direction: both
+  target:
+    mode: one
+    selector:
+      namespaces:
+        - nexus-platform
+      labelSelectors:
+        app: clickhouse-writer
+  duration: "2m"
+  scheduler:
+    cron: "@every 1h"
+  externalTargets:
+    - kafka-0.kafka-headless.nexus-platform.svc.cluster.local
+
+---
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: clickhouse-partition-test
+  namespace: nexus-platform
+  labels:
+    experiment: network-partition
+    severity: high
+spec:
+  action: partition
+  mode: one
+  selector:
+    namespaces:
+      - nexus-platform
+    labelSelectors:
+      app: clickhouse
+  direction: both
+  target:
+    mode: all
+    selector:
+      namespaces:
+        - nexus-platform
+      labelSelectors:
+        app: flink
+  duration: "2m"
+
+---
+# Verification Job - Runs after chaos
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: verify-network-partition
+  namespace: nexus-platform
+spec:
+  template:
+    spec:
+      containers:
+      - name: verifier
+        image: curlimages/curl:latest
+        command:
+        - /bin/sh
+        - -c
+        - |
+          # Wait for chaos to end
+          sleep 150
+          
+          # Check Kafka consumer lag (should be >0 during partition)
+          KAFKA_LAG=$(curl -s http://kafka-exporter:9308/metrics | grep 'kafka_consumergroup_lag{group="clickhouse-writer-group"}' | awk '{print $2}')
+          
+          # Check if services recovered (lag should drop after partition ends)
+          sleep 30
+          KAFKA_LAG_AFTER=$(curl -s http://kafka-exporter:9308/metrics | grep 'kafka_consumergroup_lag{group="clickhouse-writer-group"}' | awk '{print $2}')
+          
+          if [ "$KAFKA_LAG" -gt 0 ] && [ "$KAFKA_LAG_AFTER" -lt "$KAFKA_LAG" ]; then
+            echo "PASS: Network partition detected, services recovered"
+            exit 0
+          else
+            echo "FAIL: Unexpected lag behavior - Before: $KAFKA_LAG, After: $KAFKA_LAG_AFTER"
+            exit 1
+          fi
+      restartPolicy: Never
+  backoffLimit: 2

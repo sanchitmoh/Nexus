@@ -1,0 +1,137 @@
+syntax = "proto3";
+
+package nexus.ingestion.v1;
+
+option java_multiple_files = true;
+option java_outer_classname = "TelemetryProto";
+option java_package = "com.nexus.proto.ingestion.v1";
+
+import "nexus/common/v1/common.proto";
+
+enum SpanKind {
+  SPAN_KIND_UNSPECIFIED = 0;
+  SPAN_KIND_INTERNAL = 1;
+  SPAN_KIND_SERVER = 2;
+  SPAN_KIND_CLIENT = 3;
+  SPAN_KIND_PRODUCER = 4;
+  SPAN_KIND_CONSUMER = 5;
+}
+
+enum SpanStatusCode {
+  SPAN_STATUS_CODE_UNSPECIFIED = 0;
+  SPAN_STATUS_CODE_OK = 1;
+  SPAN_STATUS_CODE_ERROR = 2;
+}
+
+enum MetricType {
+  METRIC_TYPE_UNSPECIFIED = 0;
+  METRIC_TYPE_GAUGE = 1;
+  METRIC_TYPE_COUNTER = 2;
+  METRIC_TYPE_HISTOGRAM = 3;
+  METRIC_TYPE_SUMMARY = 4;
+}
+
+enum LogSeverity {
+  LOG_SEVERITY_UNSPECIFIED = 0;
+  LOG_SEVERITY_TRACE = 1;
+  LOG_SEVERITY_DEBUG = 2;
+  LOG_SEVERITY_INFO = 3;
+  LOG_SEVERITY_WARN = 4;
+  LOG_SEVERITY_ERROR = 5;
+  LOG_SEVERITY_FATAL = 6;
+}
+
+message SpanRecord {
+  nexus.common.v1.TenantContext tenant = 1;
+  nexus.common.v1.EventMetadata metadata = 2;
+  nexus.common.v1.TraceContext trace = 3;
+  string operation_name = 4;
+  int64 start_time_unix_nano = 5;
+  uint64 duration_nanos = 6;
+  SpanKind kind = 7;
+  SpanStatusCode status_code = 8;
+  string status_message = 9;
+  map<string, string> attributes = 10;
+  map<string, string> resource_attributes = 11;
+}
+
+message MetricRecord {
+  nexus.common.v1.TenantContext tenant = 1;
+  nexus.common.v1.EventMetadata metadata = 2;
+  string metric_name = 3;
+  MetricType metric_type = 4;
+  double value = 5;
+  string unit = 6;
+  int64 time_unix_nano = 7;
+  map<string, string> labels = 8;
+  string exemplar_trace_id = 9;
+}
+
+message LogRecord {
+  nexus.common.v1.TenantContext tenant = 1;
+  nexus.common.v1.EventMetadata metadata = 2;
+  LogSeverity severity = 3;
+  string body = 4;
+  int64 time_unix_nano = 5;
+  string trace_id = 6;
+  string span_id = 7;
+  map<string, string> attributes = 8;
+  map<string, string> resource_attributes = 9;
+}
+
+message TelemetryRecord {
+  oneof signal {
+    SpanRecord span = 1;
+    MetricRecord metric = 2;
+    LogRecord log = 3;
+  }
+}
+
+message ExportResult {
+  int32 accepted = 1;
+  int32 duplicates = 2;
+  int32 rate_limited = 3;
+  int32 dlq_routed = 4;
+  int32 rejected = 5;
+}
+
+message ExportTracesRequest {
+  repeated SpanRecord spans = 1;
+}
+
+message ExportTracesResponse {
+  ExportResult result = 1;
+}
+
+message ExportMetricsRequest {
+  repeated MetricRecord metrics = 1;
+}
+
+message ExportMetricsResponse {
+  ExportResult result = 1;
+}
+
+message ExportLogsRequest {
+  repeated LogRecord logs = 1;
+}
+
+message ExportLogsResponse {
+  ExportResult result = 1;
+}
+
+message AnomalyScoredRecord {
+  nexus.common.v1.TenantContext tenant = 1;
+  nexus.common.v1.EventMetadata metadata = 2;
+  string source_event_id = 3;
+  double score = 4;
+  string model_name = 5;
+  string reason = 6;
+  map<string, string> dimensions = 7;
+  TelemetryRecord source_event = 8;
+}
+
+service TelemetryService {
+  rpc ExportTraces(ExportTracesRequest) returns (ExportTracesResponse);
+  rpc ExportMetrics(ExportMetricsRequest) returns (ExportMetricsResponse);
+  rpc ExportLogs(ExportLogsRequest) returns (ExportLogsResponse);
+}

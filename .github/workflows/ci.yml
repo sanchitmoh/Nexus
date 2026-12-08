@@ -1,0 +1,347 @@
+name: CI Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+env:
+  JAVA_VERSION: '21'
+  MAVEN_OPTS: '-Xmx2g'
+
+jobs:
+  flyway-validate:
+    name: Flyway Schema Validation
+    runs-on: ubuntu-latest
+    
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: nexus
+          POSTGRES_USER: nexus
+          POSTGRES_PASSWORD: nexus_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Wait for PostgreSQL
+        run: |
+          until pg_isready -h localhost -p 5432 -U nexus; do
+            echo "Waiting for PostgreSQL..."
+            sleep 2
+          done
+
+      - name: Run Flyway Validate (ingestion-gateway)
+        run: |
+          cd nexus-platform/services/ingestion-gateway
+          mvn flyway:validate -Dflyway.url=jdbc:postgresql://localhost:5432/nexus \
+                               -Dflyway.user=nexus \
+                               -Dflyway.password=nexus_test \
+                               -Dflyway.locations=classpath:db/migration
+        env:
+          POSTGRES_JDBC_URL: jdbc:postgresql://localhost:5432/nexus
+          POSTGRES_USER: nexus
+          POSTGRES_PASSWORD: nexus_test
+
+      - name: Run Flyway Info (ingestion-gateway)
+        run: |
+          cd nexus-platform/services/ingestion-gateway
+          mvn flyway:info -Dflyway.url=jdbc:postgresql://localhost:5432/nexus \
+                          -Dflyway.user=nexus \
+                          -Dflyway.password=nexus_test \
+                          -Dflyway.locations=classpath:db/migration
+
+      - name: Apply Migrations (ingestion-gateway)
+        run: |
+          cd nexus-platform/services/ingestion-gateway
+          mvn flyway:migrate -Dflyway.url=jdbc:postgresql://localhost:5432/nexus \
+                             -Dflyway.user=nexus \
+                             -Dflyway.password=nexus_test \
+                             -Dflyway.locations=classpath:db/migration
+
+      - name: Validate After Migration
+        run: |
+          cd nexus-platform/services/ingestion-gateway
+          mvn flyway:validate -Dflyway.url=jdbc:postgresql://localhost:5432/nexus \
+                               -Dflyway.user=nexus \
+                               -Dflyway.password=nexus_test \
+                               -Dflyway.locations=classpath:db/migration
+
+  build-and-test:
+    name: Build and Test
+    runs-on: ubuntu-latest
+    needs: flyway-validate
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Build with Maven
+        run: |
+          cd nexus-platform
+          mvn clean install -DskipTests
+
+      - name: Run Unit Tests
+        run: |
+          cd nexus-platform
+          mvn test
+
+      - name: Run Integration Tests
+        run: |
+          cd nexus-platform
+          mvn verify -DskipUTs=true
+        env:
+          TESTCONTAINERS_RYUK_DISABLED: false
+
+      - name: Generate Test Report
+        if: always()
+        uses: dorny/test-reporter@v1
+        with:
+          name: Maven Tests
+          path: '**/target/surefire-reports/*.xml,**/target/failsafe-reports/*.xml'
+          reporter: java-junit
+          fail-on-error: true
+
+      - name: Upload Test Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: |
+            **/target/surefire-reports/
+            **/target/failsafe-reports/
+          retention-days: 30
+
+  schema-compatibility-check:
+    name: Schema Registry Compatibility
+    runs-on: ubuntu-latest
+    needs: flyway-validate
+
+    services:
+      schema-registry:
+        image: confluentinc/cp-schema-registry:7.7.0
+        env:
+          SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:9092
+          SCHEMA_REGISTRY_HOST_NAME: schema-registry
+          SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+        ports:
+          - 8081:8081
+
+      kafka:
+        image: confluentinc/cp-kafka:7.7.0
+        env:
+          KAFKA_BROKER_ID: 1
+          KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+        ports:
+          - 9092:9092
+
+      zookeeper:
+        image: confluentinc/cp-zookeeper:7.7.0
+        env:
+          ZOOKEEPER_CLIENT_PORT: 2181
+          ZOOKEEPER_TICK_TIME: 2000
+        ports:
+          - 2181:2181
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Wait for Schema Registry
+        run: |
+          for i in {1..30}; do
+            if curl -s http://localhost:8081/subjects > /dev/null; then
+              echo "Schema Registry is ready"
+              exit 0
+            fi
+            echo "Waiting for Schema Registry... ($i/30)"
+            sleep 2
+          done
+          echo "Schema Registry failed to start"
+          exit 1
+
+      - name: Run Schema Compatibility Check
+        run: |
+          cd nexus-platform/tools/schema-check
+          mvn clean compile exec:java -Dexec.mainClass="com.nexus.tools.SchemaCheckTool" \
+                                      -Dexec.args="--schema-registry-url=http://localhost:8081"
+        continue-on-error: true
+
+  code-quality:
+    name: Code Quality Checks
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Run Maven Verify
+        run: |
+          cd nexus-platform
+          mvn verify -DskipTests
+
+      - name: Check Code Style
+        run: |
+          cd nexus-platform
+          mvn checkstyle:check || true
+        continue-on-error: true
+
+  k6-contract-tests:
+    name: k6 Contract Tests
+    runs-on: ubuntu-latest
+    needs: build-and-test
+    if: github.event_name == 'pull_request'
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: nexus
+          POSTGRES_USER: nexus
+          POSTGRES_PASSWORD: nexus_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      clickhouse:
+        image: clickhouse/clickhouse-server:24.12
+        ports:
+          - 8123:8123
+          - 9000:9000
+
+      kafka:
+        image: confluentinc/cp-kafka:7.7.2
+        ports:
+          - 9092:9092
+        env:
+          KAFKA_BROKER_ID: 1
+          KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+      zookeeper:
+        image: confluentinc/cp-zookeeper:7.7.2
+        ports:
+          - 2181:2181
+        env:
+          ZOOKEEPER_CLIENT_PORT: 2181
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Install k6
+        run: |
+          curl https://github.com/grafana/k6/releases/download/v0.48.0/k6-v0.48.0-linux-amd64.tar.gz -L | tar xvz
+          sudo cp k6-v0.48.0-linux-amd64/k6 /usr/local/bin
+          k6 version
+
+      - name: Initialize ClickHouse Schema
+        run: |
+          cd nexus-platform/scripts/clickhouse-init
+          for sql in *.sql; do
+            curl -X POST http://localhost:8123 --data-binary "@$sql"
+          done
+
+      - name: Build Services
+        run: |
+          cd nexus-platform
+          mvn clean package -DskipTests
+
+      - name: Start Ingestion Gateway
+        run: |
+          cd nexus-platform/services/ingestion-gateway
+          nohup mvn spring-boot:run > ingestion-gateway.log 2>&1 &
+          sleep 30
+
+      - name: Start ClickHouse Writer
+        run: |
+          cd nexus-platform/services/clickhouse-writer
+          nohup mvn spring-boot:run > clickhouse-writer.log 2>&1 &
+          sleep 20
+
+      - name: Wait for Services
+        run: |
+          timeout 60 bash -c 'until curl -s http://localhost:8080/actuator/health > /dev/null; do sleep 2; done'
+          echo "Ingestion gateway is ready"
+
+      - name: Run k6 Contract Tests
+        run: |
+          cd nexus-platform/k6/contract
+          k6 run \
+            -e INGESTION_GATEWAY_ADDR=localhost:4317 \
+            -e CLICKHOUSE_HTTP_URL=http://localhost:8123 \
+            ingest-e2e.js
+
+      - name: Upload k6 Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: k6-results
+          path: nexus-platform/k6/results/
+          retention-days: 30
+
+      - name: Upload Service Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: service-logs
+          path: |
+            nexus-platform/services/*//*.log
+          retention-days: 7

@@ -1,0 +1,126 @@
+{{- if .Values.flink.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "nexus-platform.fullname" . }}-flink-jobmanager
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexus-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: flink-jobmanager
+spec:
+  replicas: {{ .Values.flink.jobmanager.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "nexus-platform.selectorLabels" . | nindent 6 }}
+      app.kubernetes.io/component: flink-jobmanager
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/flink/configmap.yaml") . | sha256sum }}
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9249"
+        prometheus.io/path: "/metrics"
+      labels:
+        {{- include "nexus-platform.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: flink-jobmanager
+    spec:
+      {{- with .Values.global.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "nexus-platform.fullname" . }}-flink
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 9999
+        fsGroup: 9999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+      - name: jobmanager
+        image: "flink:{{ .Values.flink.version | default "1.19.0" }}-scala_2.12-java17"
+        imagePullPolicy: IfNotPresent
+        securityContext:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop:
+            - ALL
+        args:
+        - jobmanager
+        ports:
+        - name: rpc
+          containerPort: 6123
+          protocol: TCP
+        - name: blob
+          containerPort: 6124
+          protocol: TCP
+        - name: ui
+          containerPort: 8081
+          protocol: TCP
+        - name: metrics
+          containerPort: 9249
+          protocol: TCP
+        env:
+        - name: FLINK_PROPERTIES
+          value: |
+            jobmanager.rpc.address: {{ include "nexus-platform.fullname" . }}-flink-jobmanager
+            jobmanager.rpc.port: 6123
+            jobmanager.memory.process.size: {{ .Values.flink.jobmanager.resources.requests.memory }}
+            jobmanager.bind-host: 0.0.0.0
+            blob.server.port: 6124
+            query.server.port: 6125
+            rest.port: 8081
+            rest.address: 0.0.0.0
+            rest.bind-address: 0.0.0.0
+        - name: AWS_ACCESS_KEY_ID
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "nexus-platform.fullname" . }}-secrets
+              key: minio-access-key
+        - name: AWS_SECRET_ACCESS_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ include "nexus-platform.fullname" . }}-secrets
+              key: minio-secret-key
+        - name: ENABLE_BUILT_IN_PLUGINS
+          value: "flink-s3-fs-hadoop-1.19.0.jar"
+        livenessProbe:
+          httpGet:
+            path: /overview
+            port: ui
+          initialDelaySeconds: 60
+          periodSeconds: 30
+          timeoutSeconds: 10
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /overview
+            port: ui
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        resources:
+          {{- toYaml .Values.flink.jobmanager.resources | nindent 10 }}
+        volumeMounts:
+        - name: flink-config
+          mountPath: /opt/flink/conf/flink-conf.yaml
+          subPath: flink-conf.yaml
+        - name: checkpoints
+          mountPath: /opt/flink/checkpoints
+        - name: savepoints
+          mountPath: /opt/flink/savepoints
+        - name: tmp
+          mountPath: /tmp
+      volumes:
+      - name: flink-config
+        configMap:
+          name: {{ include "nexus-platform.fullname" . }}-flink-config
+      - name: checkpoints
+        persistentVolumeClaim:
+          claimName: {{ include "nexus-platform.fullname" . }}-flink-checkpoints
+      - name: savepoints
+        persistentVolumeClaim:
+          claimName: {{ include "nexus-platform.fullname" . }}-flink-savepoints
+      - name: tmp
+        emptyDir: {}
+{{- end }}

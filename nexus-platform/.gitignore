@@ -1,0 +1,43 @@
+# Maven
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# Java
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+hs_err_pid*
+replay_pid*
+
+# IDE - IntelliJ IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+out/
+
+# IDE - Eclipse
+.classpath
+.project
+.settings/
+bin/
+
+# IDE - VS Code
+.vscode/
+
+# OS generated
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Generated sources
+**/generated-sources/
+**/generated-test-sources/
+
+# Logs and temp
+*.log
+*.tmp
+*.bak
+*.swp

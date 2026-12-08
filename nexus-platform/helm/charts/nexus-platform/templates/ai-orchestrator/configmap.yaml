@@ -1,0 +1,84 @@
+{{- if .Values.ai-orchestrator.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "nexus-platform.fullname" . }}-ai-orchestrator-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "nexus-platform.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ai-orchestrator
+data:
+  # AI Model Configuration
+  AI_MODELS_ENABLED: "anomaly-detection,root-cause-analysis,log-analysis,metric-forecasting"
+  AI_MODEL_ENDPOINT: "http://{{ include "nexus-platform.fullname" . }}-ai-orchestrator-api:8080"
+  
+  # Anomaly Detection Settings
+  ANOMALY_DETECTION_ALGORITHM: "isolation-forest"
+  ANOMALY_DETECTION_SENSITIVITY: "0.95"
+  ANOMALY_DETECTION_WINDOW_SIZE: "100"
+  ANOMALY_DETECTION_MIN_SAMPLES: "50"
+  
+  # Root Cause Analysis Settings
+  RCA_GRAPH_DEPTH: "5"
+  RCA_CORRELATION_THRESHOLD: "0.7"
+  RCA_TIME_WINDOW_MINUTES: "30"
+  RCA_MAX_CANDIDATES: "10"
+  
+  # Log Analysis Settings
+  LOG_ANALYSIS_BATCH_SIZE: "1000"
+  LOG_ANALYSIS_MODEL: "bert-base-uncased"
+  LOG_ANALYSIS_MAX_LENGTH: "512"
+  LOG_ANALYSIS_CLUSTERING_ENABLED: "true"
+  
+  # Metric Forecasting Settings
+  METRIC_FORECASTING_ALGORITHM: "prophet"
+  METRIC_FORECASTING_HORIZON_HOURS: "24"
+  METRIC_FORECASTING_CONFIDENCE_INTERVAL: "0.95"
+  METRIC_FORECASTING_SEASONALITY: "auto"
+  
+  # Vector Indexing Settings
+  VECTOR_DIMENSION: "768"
+  VECTOR_INDEX_TYPE: "IVF_FLAT"
+  VECTOR_METRIC_TYPE: "COSINE"
+  VECTOR_NLIST: "1024"
+  VECTOR_NPROBE: "16"
+  
+  # Inference Settings
+  INFERENCE_TIMEOUT_MS: "30000"
+  INFERENCE_RETRY_ATTEMPTS: "3"
+  INFERENCE_RETRY_DELAY_MS: "1000"
+  INFERENCE_BATCH_PROCESSING: "true"
+  INFERENCE_MAX_BATCH_SIZE: "32"
+  
+  # Cache Settings
+  MODEL_CACHE_ENABLED: "true"
+  MODEL_CACHE_TTL_SECONDS: "3600"
+  MODEL_CACHE_MAX_SIZE_MB: "2048"
+  RESULT_CACHE_ENABLED: "true"
+  RESULT_CACHE_TTL_SECONDS: "300"
+  
+  # Queue Settings
+  TASK_QUEUE_NAME: "ai-tasks"
+  RESULT_QUEUE_NAME: "ai-results"
+  DEAD_LETTER_QUEUE_NAME: "ai-dlq"
+  QUEUE_MAX_RETRIES: "3"
+  QUEUE_VISIBILITY_TIMEOUT_SECONDS: "300"
+  
+  # Performance Tuning
+  WORKER_THREAD_POOL_SIZE: "10"
+  ASYNC_EXECUTOR_CORE_SIZE: "5"
+  ASYNC_EXECUTOR_MAX_SIZE: "20"
+  ASYNC_EXECUTOR_QUEUE_CAPACITY: "1000"
+  
+  # Monitoring
+  METRICS_EXPORT_ENABLED: "true"
+  METRICS_EXPORT_INTERVAL_SECONDS: "60"
+  TRACING_ENABLED: "true"
+  TRACING_SAMPLE_RATE: "0.1"
+  
+  # Feature Flags
+  FEATURE_STREAMING_INFERENCE: "true"
+  FEATURE_AUTO_MODEL_SELECTION: "true"
+  FEATURE_EXPLAINABILITY: "true"
+  FEATURE_FEDERATED_LEARNING: "false"
+{{- end }}
