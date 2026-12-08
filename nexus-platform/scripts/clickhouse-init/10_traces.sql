@@ -13,7 +13,6 @@ CREATE TABLE IF NOT EXISTS nexus.traces
     sampling_decision LowCardinality(String)  CODEC(ZSTD(3)),
     attributes        Map(String, String)     CODEC(ZSTD(9)),
     resource_attrs    Map(String, String)     CODEC(ZSTD(9)),
-    INDEX idx_service service_name TYPE bloom_filter GRANULARITY 1,
     INDEX idx_error error TYPE minmax GRANULARITY 1
 )
 ENGINE = MergeTree()

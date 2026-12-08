@@ -320,7 +320,8 @@ jobs:
           timeout 60 bash -c 'until curl -fsS http://localhost:8123/ping > /dev/null; do sleep 2; done'
           cd nexus-platform/scripts/clickhouse-init
           for sql in [0-9][0-9]_*.sql; do
-            curl -fsS -X POST http://localhost:8123 --data-binary "@$sql"
+            echo "Applying $sql"
+            curl -sS --fail-with-body -X POST http://localhost:8123 --data-binary "@$sql"
           done
 
       - name: Wait for Schema Registry

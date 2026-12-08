@@ -7,12 +7,15 @@ import com.nexus.alert.domain.AlertState;
 import com.nexus.alert.domain.AlertStatus;
 import com.nexus.alert.store.AlertSnapshotStore;
 import com.nexus.shared.testutils.NexusPlatformContainers;
+import java.sql.DriverManager;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -32,8 +35,14 @@ class AlertEngineApplicationIT {
     private JdbcTemplate jdbc;
 
     @DynamicPropertySource
-    static void containerProperties(DynamicPropertyRegistry registry) {
+    static void containerProperties(DynamicPropertyRegistry registry) throws Exception {
         NexusPlatformContainers.POSTGRES.start();
+        try (var connection = DriverManager.getConnection(
+                NexusPlatformContainers.POSTGRES.getJdbcUrl(),
+                NexusPlatformContainers.POSTGRES.getUsername(),
+                NexusPlatformContainers.POSTGRES.getPassword())) {
+            ScriptUtils.executeSqlScript(connection, new ClassPathResource("db/alert-store-it.sql"));
+        }
         registry.add("spring.datasource.url", NexusPlatformContainers.POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", NexusPlatformContainers.POSTGRES::getUsername);
         registry.add("spring.datasource.password", NexusPlatformContainers.POSTGRES::getPassword);

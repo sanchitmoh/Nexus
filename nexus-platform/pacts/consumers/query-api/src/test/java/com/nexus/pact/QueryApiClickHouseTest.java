@@ -42,8 +42,7 @@ public class QueryApiClickHouseTest {
             .willRespondWith()
             .status(200)
             .headers(Map.of("Content-Type", "application/json"))
-            .body(new PactDslJsonArray()
-                .minArrayLike(1, 2)
+            .body(PactDslJsonArray.arrayMinLike(1, 2)
                     .uuid("event_id")
                     .stringValue("tenant_id", "tenant-123")
                     .datetime("event_time", "yyyy-MM-dd'T'HH:mm:ss'Z'", Instant.parse("2026-07-21T10:30:00Z"))
@@ -54,7 +53,6 @@ public class QueryApiClickHouseTest {
                         .stringType("trace_id", "5B8EFFF798038103D269B633813FC60C")
                     .closeObject()
                 .closeObject()
-                .closeArray()
             )
             .toPact();
     }
@@ -73,8 +71,7 @@ public class QueryApiClickHouseTest {
             .willRespondWith()
             .status(200)
             .headers(Map.of("Content-Type", "application/json"))
-            .body(new PactDslJsonArray()
-                .minArrayLike(1, 2)
+            .body(PactDslJsonArray.arrayMinLike(1, 2)
                     .stringValue("tenant_id", "tenant-123")
                     .stringType("metric_name", "http.request.duration")
                     .stringType("service_name", "api-gateway")
@@ -89,7 +86,6 @@ public class QueryApiClickHouseTest {
                     .numberType("p95", 45.2)
                     .numberType("p99", 120.3)
                 .closeObject()
-                .closeArray()
             )
             .toPact();
     }
@@ -108,8 +104,7 @@ public class QueryApiClickHouseTest {
             .willRespondWith()
             .status(200)
             .headers(Map.of("Content-Type", "application/json"))
-            .body(new PactDslJsonArray()
-                .minArrayLike(1, 1)
+            .body(PactDslJsonArray.arrayMinLike(1, 1)
                     .uuid("alert_id")
                     .stringValue("tenant_id", "tenant-123")
                     .stringType("alert_name", "High Error Rate")
@@ -126,7 +121,6 @@ public class QueryApiClickHouseTest {
                         .stringType("description", "Current error rate: 8.5%")
                     .closeObject()
                 .closeObject()
-                .closeArray()
             )
             .toPact();
     }

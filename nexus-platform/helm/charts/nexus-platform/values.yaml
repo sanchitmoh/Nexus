@@ -22,6 +22,21 @@ global:
     database: nexus
     user: nexus
 
+  redis:
+    host: redis-master
+
+  minio:
+    endpoint: http://minio:9000
+
+  neo4j:
+    host: neo4j
+
+secrets: {}
+
+serviceAccount:
+  create: true
+  name: ""
+
 # Ingestion Gateway
 ingestion-gateway:
   enabled: true
@@ -55,6 +70,10 @@ ingestion-gateway:
     SPRING_PROFILES_ACTIVE: "kubernetes"
     JAVA_OPTS: "-XX:+UseG1GC -XX:MaxRAMPercentage=75.0"
 
+  serviceAccount:
+    annotations: {}
+    automount: true
+
 # ClickHouse Writer
 clickhouse-writer:
   enabled: true
@@ -82,6 +101,18 @@ clickhouse-writer:
     BATCH_SIZE: "10000"
     FLUSH_INTERVAL_MS: "5000"
 
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+    customMetrics: false
+
+  serviceAccount:
+    annotations: {}
+    automount: true
+
 # Query API
 query-api:
   enabled: true
@@ -101,6 +132,16 @@ query-api:
     className: nginx
     annotations:
       cert-manager.io/cluster-issuer: letsencrypt-prod
+    cors:
+      enabled: false
+      allowOrigin: "*"
+      allowMethods: "GET, POST, PUT, DELETE, OPTIONS"
+      allowHeaders: "*"
+      maxAge: "3600"
+    auth:
+      enabled: false
+      url: ""
+      signin: ""
     hosts:
       - host: api.nexusobserver.local
         paths:
@@ -110,6 +151,21 @@ query-api:
       - secretName: nexus-api-tls
         hosts:
           - api.nexusobserver.local
+
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+    targetMemoryUtilizationPercentage: 80
+    customMetrics: false
+
+  serviceAccount:
+    annotations: {}
+    automount: true
+
+  env:
+    SPRING_PROFILES_ACTIVE: "kubernetes"
   
   resources:
     requests:
@@ -122,6 +178,11 @@ query-api:
 # Flink
 flink:
   enabled: true
+  parallelism:
+    default: 4
+  serviceAccount:
+    annotations: {}
+    automount: true
   
   jobmanager:
     replicaCount: 1
@@ -239,6 +300,10 @@ ai-orchestrator:
     scaleDownStabilizationWindowSeconds: 300
     scaleUpStabilizationWindowSeconds: 0
 
+  serviceAccount:
+    annotations: {}
+    automount: true
+
 # Vector Indexer
 vector-indexer:
   enabled: true
@@ -265,6 +330,10 @@ vector-indexer:
   env:
     SPRING_PROFILES_ACTIVE: "kubernetes"
     JAVA_OPTS: "-XX:+UseG1GC -XX:MaxRAMPercentage=75.0"
+
+  serviceAccount:
+    annotations: {}
+    automount: true
     KAFKA_CONSUMER_GROUP: "vector-indexer-group"
     KAFKA_TOPIC_VECTORS: "vectors"
     MILVUS_HOST: "milvus"
@@ -273,10 +342,23 @@ vector-indexer:
     REDIS_HOST: "redis-master"
     REDIS_PORT: "6379"
 
+  serviceAccount:
+    annotations: {}
+    automount: true
+
 # Dependencies
 kafka:
   enabled: true
   replicaCount: 3
+  kraft:
+    enabled: false
+  controller:
+    replicaCount: 0
+  broker:
+    replicaCount: 3
+  auth:
+    enabled: false
+    clientUser: nexus
   
   persistence:
     enabled: true
@@ -305,6 +387,8 @@ postgresql:
 
 redis:
   enabled: true
+  auth:
+    enabled: false
   
   master:
     persistence:

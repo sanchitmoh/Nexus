@@ -238,8 +238,8 @@ public class ClickHouseProviderTest {
 
         @GetMapping(path = "/api/v1/events", produces = MediaType.APPLICATION_JSON_VALUE)
         List<Map<String, Object>> getEvents(
-                @RequestParam("tenant_id") String tenantId,
-                @RequestParam(defaultValue = "10") int limit
+                @RequestParam(name = "tenant_id") String tenantId,
+                @RequestParam(name = "limit", defaultValue = "10") int limit
         ) throws Exception {
             List<Map<String, Object>> rows = jdbc.queryForList(
                     "SELECT toString(event_id) AS event_id, tenant_id, event_time, event_type, metadata "
@@ -275,9 +275,9 @@ public class ClickHouseProviderTest {
 
         @GetMapping(path = "/api/v1/alerts", produces = MediaType.APPLICATION_JSON_VALUE)
         List<Map<String, Object>> getAlerts(
-                @RequestParam("tenant_id") String tenantId,
-                @RequestParam("status") String status,
-                @RequestParam(defaultValue = "20") int limit
+                @RequestParam(name = "tenant_id") String tenantId,
+                @RequestParam(name = "status") String status,
+                @RequestParam(name = "limit", defaultValue = "20") int limit
         ) throws Exception {
             List<Map<String, Object>> rows = jdbc.queryForList(
                     "SELECT toString(alert_id) AS alert_id, tenant_id, alert_name, severity, status, "
