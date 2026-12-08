@@ -44,16 +44,16 @@ class FeatureFlagEvaluator:
                 environment_key=self._settings.flagsmith_server_key,
                 api_url=self._settings.flagsmith_api_url,
             )
-        except Exception:
-            logger.exception("Failed to initialise Flagsmith client")
+        except (ImportError, RuntimeError, ValueError) as e:
+            logger.exception("Failed to initialise Flagsmith client: %s", e)
 
     def _init_openfeature_client(self) -> None:
         try:
             from openfeature import api as openfeature_api
 
             self._openfeature_client = openfeature_api.get_client()
-        except Exception:
-            logger.info("OpenFeature SDK unavailable; falling back to Flagsmith/direct defaults")
+        except (ImportError, RuntimeError) as e:
+            logger.info("OpenFeature SDK unavailable; falling back to Flagsmith/direct defaults: %s", e)
 
     async def evaluate_dispatch(self, incident: InvestigationInput) -> DispatchDecision:
         enabled = await self.bool_value(
@@ -122,7 +122,7 @@ class FeatureFlagEvaluator:
             fn = getattr(self._openfeature_client, method)
             context = {"targeting_key": tenant_id, "tenant_id": tenant_id}
             return fn(flag, default, context)
-        except Exception:
+        except (AttributeError, TypeError, ValueError):
             return None
 
     async def _flagsmith_value(self, flag: str, tenant_id: str) -> Any | None:
@@ -141,8 +141,8 @@ class FeatureFlagEvaluator:
                 item = flags.get_flag(flag)
                 if item is not None:
                     return getattr(item, "value", getattr(item, "enabled", None))
-        except Exception:
-            logger.exception("Flagsmith evaluation failed for %s tenant=%s", flag, tenant_id)
+        except (AttributeError, TypeError, RuntimeError) as e:
+            logger.exception("Flagsmith evaluation failed for %s tenant=%s: %s", flag, tenant_id, e)
         return None
 
     @staticmethod
@@ -151,6 +151,6 @@ class FeatureFlagEvaluator:
             return True
         if rate <= 0.0:
             return False
-        digest = hashlib.sha256(f"{tenant_id}:{incident_id}".encode("utf-8")).hexdigest()
+        digest = hashlib.sha256(f"{tenant_id}:{incident_id}".encode()).hexdigest()
         bucket = int(digest[:12], 16) / float(0xFFFFFFFFFFFF)
         return bucket < rate

@@ -31,8 +31,7 @@ public final class AnomalyScoringJob {
 
         SingleOutputStreamOperator<AnomalyScoredEvent> anomalies = spans
                 .keyBy(SpanAnomalyKey::from)
-                .sideOutputLateData(LATE_SPANS)
-                .process(new AnomalyScoringFunction(AnomalyThresholds.defaults()))
+                .process(new AnomalyScoringFunction(AnomalyThresholds.defaults(), LATE_SPANS))
                 .name("rolling-zscore-anomaly-scoring");
 
         anomalies.sinkTo(NexusKafka.exactlyOnceSink(

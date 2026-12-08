@@ -6,15 +6,15 @@ import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 
 /** SHA-256 helpers for the audit chain. */
-final class Hashing {
+public final class Hashing {
 
     /** The chain's anchor: 64 zeros, used as prev_hash for a tenant's first entry. */
-    static final String GENESIS = "0".repeat(64);
+    public static final String GENESIS = "0".repeat(64);
 
     private Hashing() {
     }
 
-    static String sha256Hex(String input) {
+    public static String sha256Hex(String input) {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(input.getBytes(StandardCharsets.UTF_8));
             return HexFormat.of().formatHex(digest);
@@ -24,7 +24,7 @@ final class Hashing {
     }
 
     /** chain_hash = sha256(prev_hash + payload_hash). */
-    static String chainHash(String prevHash, String payloadHash) {
+    public static String chainHash(String prevHash, String payloadHash) {
         return sha256Hex(prevHash + payloadHash);
     }
 }

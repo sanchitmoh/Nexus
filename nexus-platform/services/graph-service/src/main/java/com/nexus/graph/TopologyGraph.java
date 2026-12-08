@@ -7,9 +7,9 @@ import java.util.Map;
 import org.neo4j.driver.Driver;
 import org.neo4j.driver.Result;
 import org.neo4j.driver.Session;
-import org.neo4j.driver.Value;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Repository;
 
@@ -31,6 +31,11 @@ public class TopologyGraph {
     private final boolean enableGds;
     private final Map<String, Boolean> projectionCache = new HashMap<>();
 
+    public TopologyGraph(Driver driver) {
+        this(driver, true);
+    }
+
+    @Autowired
     public TopologyGraph(
             Driver driver,
             @Value("${nexus.graph.enable-gds-projections:true}") boolean enableGds
@@ -172,7 +177,7 @@ public class TopologyGraph {
                 return Map.of(
                         "fromService", fromService,
                         "toService", toService,
-                        "services", record.get("services").asList(Value::asString),
+                        "services", record.get("services").asList(org.neo4j.driver.Value::asString),
                         "totalCost", record.get("totalCost").asDouble(),
                         "hops", record.get("hops").asInt()
                 );

@@ -78,6 +78,12 @@ jobs:
             sleep 2
           done
 
+      - name: Install shared modules and compile ingestion-gateway
+        working-directory: nexus-platform
+        run: |
+          mvn -B -ntp -pl shared/shared-proto,shared/shared-models,shared/shared-testutils -am install -DskipTests
+          mvn -B -ntp -pl services/ingestion-gateway compile
+
       - name: Validate, migrate, and re-validate Flyway migrations
         working-directory: nexus-platform/services/ingestion-gateway
         env:
@@ -87,8 +93,8 @@ jobs:
             -Dflyway.password=nexus_test
             -Dflyway.locations=classpath:db/migration
         run: |
-          mvn -B -ntp flyway:validate $FLYWAY_ARGS
           mvn -B -ntp flyway:info $FLYWAY_ARGS
+          mvn -B -ntp flyway:validate -Dflyway.ignoreMigrationPatterns=*:pending $FLYWAY_ARGS
           mvn -B -ntp flyway:migrate $FLYWAY_ARGS
           mvn -B -ntp flyway:validate $FLYWAY_ARGS
 
@@ -313,8 +319,20 @@ jobs:
         env:
           KAFKA_BROKER_ID: 1
           KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+          KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,INTERNAL://0.0.0.0:29092
+          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092,INTERNAL://kafka:29092
+          KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,INTERNAL:PLAINTEXT
+          KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
           KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+
+      schema-registry:
+        image: confluentinc/cp-schema-registry:7.7.2
+        ports:
+          - 8081:8081
+        env:
+          SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:29092
+          SCHEMA_REGISTRY_HOST_NAME: schema-registry
+          SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
 
       redis:
         image: redis:7-alpine
@@ -345,6 +363,10 @@ jobs:
           for sql in *.sql; do
             curl -fsS -X POST http://localhost:8123 --data-binary "@$sql"
           done
+
+      - name: Wait for Schema Registry
+        run: |
+          timeout 90 bash -c 'until curl -fsS http://localhost:8081/subjects > /dev/null; do sleep 2; done'
 
       - name: Package services
         working-directory: nexus-platform

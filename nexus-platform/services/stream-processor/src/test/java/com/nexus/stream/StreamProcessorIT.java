@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.nexus.shared.model.TelemetryEvent.SpanKind;
 import com.nexus.shared.model.TelemetryEvent.SpanTelemetryEvent;
 import com.nexus.shared.model.TelemetryEvent.StatusCode;
 import com.nexus.shared.testutils.NexusPlatformContainers;
@@ -117,7 +118,7 @@ class StreamProcessorIT {
                 "test.operation",
                 timestamp,
                 1_000_000L,
-                "SERVER",
+                SpanKind.SERVER,
                 StatusCode.OK,
                 "",
                 Map.of("test.attr", "value"),

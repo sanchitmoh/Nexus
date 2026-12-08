@@ -23,6 +23,18 @@
         <spring-boot.version>3.3.0</spring-boot.version>
     </properties>
 
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.junit</groupId>
+                <artifactId>junit-bom</artifactId>
+                <version>${junit.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <!-- Pact JVM Consumer -->
         <dependency>
@@ -92,7 +104,7 @@
                 <version>3.2.5</version>
                 <configuration>
                     <systemPropertyVariables>
-                        <pact.rootDir>../../../pacts</pact.rootDir>
+                        <pact.rootDir>target/pacts</pact.rootDir>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

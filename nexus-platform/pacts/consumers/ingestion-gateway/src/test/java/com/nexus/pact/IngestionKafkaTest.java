@@ -6,13 +6,14 @@ import au.com.dius.pact.consumer.junit5.PactConsumerTestExt;
 import au.com.dius.pact.consumer.junit5.PactTestFor;
 import au.com.dius.pact.consumer.junit5.ProviderType;
 import au.com.dius.pact.core.model.PactSpecVersion;
+import au.com.dius.pact.core.model.V4Interaction;
 import au.com.dius.pact.core.model.V4Pact;
 import au.com.dius.pact.core.model.annotations.Pact;
-import au.com.dius.pact.core.model.messaging.Message;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 
+import java.time.Instant;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -43,7 +44,7 @@ public class IngestionKafkaTest {
             .withContent(new PactDslJsonBody()
                 .uuid("event_id")
                 .stringValue("tenant_id", "tenant-123")
-                .datetime("ingested_at", "yyyy-MM-dd'T'HH:mm:ss'Z'", "2026-07-21T10:30:00Z")
+                .datetime("ingested_at", "yyyy-MM-dd'T'HH:mm:ss'Z'", Instant.parse("2026-07-21T10:30:00Z"))
                 .stringValue("signal_type", "trace")
                 .stringValue("sampling_decision", "RECORD_AND_SAMPLE")
                 .object("payload")
@@ -86,7 +87,7 @@ public class IngestionKafkaTest {
             .withContent(new PactDslJsonBody()
                 .uuid("event_id")
                 .stringValue("tenant_id", "tenant-123")
-                .datetime("ingested_at", "yyyy-MM-dd'T'HH:mm:ss'Z'", "2026-07-21T10:30:00Z")
+                .datetime("ingested_at", "yyyy-MM-dd'T'HH:mm:ss'Z'", Instant.parse("2026-07-21T10:30:00Z"))
                 .stringValue("signal_type", "metric")
                 .object("payload")
                     .stringType("metric_name", "http.request.duration")
@@ -123,7 +124,7 @@ public class IngestionKafkaTest {
             .withContent(new PactDslJsonBody()
                 .uuid("event_id")
                 .stringValue("tenant_id", "tenant-123")
-                .datetime("ingested_at", "yyyy-MM-dd'T'HH:mm:ss'Z'", "2026-07-21T10:30:00Z")
+                .datetime("ingested_at", "yyyy-MM-dd'T'HH:mm:ss'Z'", Instant.parse("2026-07-21T10:30:00Z"))
                 .stringValue("signal_type", "log")
                 .object("payload")
                     .numberType("timestamp_unix_nano", 1721558400000000000L)
@@ -150,8 +151,8 @@ public class IngestionKafkaTest {
     @PactTestFor(pactMethod = "traceEventPublishContract", providerType = ProviderType.ASYNCH, pactVersion = PactSpecVersion.V4)
     void testTraceEventPublish(V4Pact pact) throws Exception {
         // Extract the message from the pact
-        Message message = pact.getInteractions().get(0).asAsynchronousMessage().get();
-        byte[] messageBody = message.getContents().getValue();
+        V4Interaction.AsynchronousMessage message = pact.getInteractions().get(0).asAsynchronousMessage();
+        byte[] messageBody = message.getContents().getContents().getValue();
         
         // Parse the JSON message
         Map<String, Object> event = objectMapper.readValue(messageBody, Map.class);
@@ -180,8 +181,8 @@ public class IngestionKafkaTest {
     @PactTestFor(pactMethod = "metricEventPublishContract", providerType = ProviderType.ASYNCH, pactVersion = PactSpecVersion.V4)
     void testMetricEventPublish(V4Pact pact) throws Exception {
         // Extract the message from the pact
-        Message message = pact.getInteractions().get(0).asAsynchronousMessage().get();
-        byte[] messageBody = message.getContents().getValue();
+        V4Interaction.AsynchronousMessage message = pact.getInteractions().get(0).asAsynchronousMessage();
+        byte[] messageBody = message.getContents().getContents().getValue();
         
         // Parse the JSON message
         Map<String, Object> event = objectMapper.readValue(messageBody, Map.class);
@@ -208,8 +209,8 @@ public class IngestionKafkaTest {
     @PactTestFor(pactMethod = "logEventPublishContract", providerType = ProviderType.ASYNCH, pactVersion = PactSpecVersion.V4)
     void testLogEventPublish(V4Pact pact) throws Exception {
         // Extract the message from the pact
-        Message message = pact.getInteractions().get(0).asAsynchronousMessage().get();
-        byte[] messageBody = message.getContents().getValue();
+        V4Interaction.AsynchronousMessage message = pact.getInteractions().get(0).asAsynchronousMessage();
+        byte[] messageBody = message.getContents().getContents().getValue();
         
         // Parse the JSON message
         Map<String, Object> event = objectMapper.readValue(messageBody, Map.class);

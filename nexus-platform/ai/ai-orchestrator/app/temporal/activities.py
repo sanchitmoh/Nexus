@@ -141,7 +141,7 @@ async def _query_graph(code_graph_url: str, investigation: InvestigationInput) -
             )
             response.raise_for_status()
             return response.json()
-    except Exception as exc:
+    except (httpx.HTTPError, httpx.TimeoutException, ValueError) as exc:
         logger.warning("code graph query failed: %s", exc)
         return {"status": "error", "message": str(exc)}
 
@@ -158,7 +158,7 @@ def _parse_hypotheses(content: str) -> list[Hypothesis]:
     try:
         decoded = json.loads(_strip_json_fence(content))
         items = decoded.get("hypotheses", decoded if isinstance(decoded, list) else [])
-    except Exception:
+    except (json.JSONDecodeError, ValueError, KeyError):
         items = []
     hypotheses: list[Hypothesis] = []
     for item in items[:5]:

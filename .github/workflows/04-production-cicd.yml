@@ -53,7 +53,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pull-requests: read
       security-events: write
+      actions: read
 
     steps:
       - name: Checkout repository (full history for secret scan)
@@ -79,7 +81,7 @@ jobs:
 
       - name: Upload Trivy filesystem SARIF
         if: always()
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-fs.sarif
           category: trivy-fs-iac
@@ -171,11 +173,12 @@ jobs:
           timeout 60 bash -c 'until curl -fsS http://localhost:8081/subjects >/dev/null; do sleep 2; done'
 
       - name: Run Schema Compatibility Check
-        working-directory: nexus-platform/tools/schema-check
+        working-directory: nexus-platform
         run: |
-          mvn -B -ntp clean compile exec:java \
-            -Dexec.mainClass="com.nexus.tools.SchemaCheckTool" \
-            -Dexec.args="--schema-registry-url=http://localhost:8081"
+          mvn -B -ntp -pl shared/shared-proto,shared/shared-models -am install -DskipTests
+          mvn -B -ntp -pl tools/schema-check compile exec:java \
+            -Dexec.mainClass="com.nexus.schemacheck.SchemaCheckApp" \
+            -Dexec.args="--registry-url=http://localhost:8081"
 
   # ============================================================================
   # 4. Containerize, Scan, Push & Attest (Reusable Stage 3 Workflow)

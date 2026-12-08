@@ -48,14 +48,14 @@ class IncidentEventConsumer:
                 await self._handle_message(message.value)
         except asyncio.CancelledError:
             raise
-        except Exception:
-            logger.exception("incident event consumer crashed")
+        except (RuntimeError, OSError, ValueError) as e:
+            logger.exception("incident event consumer crashed: %s", e)
             raise
 
     async def _handle_message(self, payload: bytes) -> None:
         try:
             event = json.loads(payload.decode("utf-8"))
-        except Exception:
+        except (json.JSONDecodeError, UnicodeDecodeError):
             logger.warning("Skipping non-JSON incident event")
             return
 

@@ -21,7 +21,7 @@ if GENERATED_PATH.exists():
 
 try:
     from nexus.ingestion.v1 import telemetry_pb2
-except Exception:
+except ImportError:
     telemetry_pb2 = None
 
 
@@ -104,7 +104,7 @@ def _decode_candidate(payload: bytes) -> SpanEmbeddingCandidate | None:
 def _decode_json_candidate(payload: bytes) -> SpanEmbeddingCandidate | None:
     try:
         value = json.loads(payload.decode("utf-8"))
-    except Exception:
+    except (UnicodeDecodeError, json.JSONDecodeError):
         return None
     source = value.get("sourceEvent") or value.get("source_event") or value
     attributes = dict(source.get("attributes") or {})
