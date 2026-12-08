@@ -43,6 +43,7 @@ public class ConsistentHashRouter {
             case TRACE -> dlq ? topics.getTracesDlq() : topics.getTraces();
             case METRIC -> dlq ? topics.getMetricsDlq() : topics.getMetrics();
             case LOG -> dlq ? topics.getLogsDlq() : topics.getLogs();
+            case ALERT -> dlq ? topics.getAlertsDlq() : topics.getAlerts();
         };
     }
 
@@ -53,6 +54,7 @@ public class ConsistentHashRouter {
             case TRACE -> dlq ? routing.getTracesDlqPartitions() : routing.getTracesPartitions();
             case METRIC -> dlq ? routing.getMetricsDlqPartitions() : routing.getMetricsPartitions();
             case LOG -> dlq ? routing.getLogsDlqPartitions() : routing.getLogsPartitions();
+            case ALERT -> dlq ? routing.getAlertsDlqPartitions() : routing.getAlertsPartitions();
         };
     }
 }

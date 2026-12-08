@@ -86,9 +86,11 @@ public class NexusIngestionProperties {
         private String traces = "raw.traces";
         private String metrics = "raw.metrics";
         private String logs = "raw.logs";
+        private String alerts = "raw.alerts";
         private String tracesDlq = "raw.traces.dlq";
         private String metricsDlq = "raw.metrics.dlq";
         private String logsDlq = "raw.logs.dlq";
+        private String alertsDlq = "raw.alerts.dlq";
     }
 
     @Getter
@@ -97,9 +99,11 @@ public class NexusIngestionProperties {
         private int tracesPartitions = 128;
         private int metricsPartitions = 64;
         private int logsPartitions = 64;
+        private int alertsPartitions = 32;
         private int tracesDlqPartitions = 16;
         private int metricsDlqPartitions = 8;
         private int logsDlqPartitions = 8;
+        private int alertsDlqPartitions = 8;
     }
 
     @Getter
