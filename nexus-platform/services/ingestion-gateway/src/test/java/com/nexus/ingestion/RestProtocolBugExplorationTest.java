@@ -4,6 +4,7 @@ import io.restassured.RestAssured;
 import io.restassured.http.ContentType;
 import net.jqwik.api.*;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -78,6 +79,11 @@ public class RestProtocolBugExplorationTest {
         RestAssured.enableLoggingOfRequestAndResponseIfValidationFails();
     }
 
+    @BeforeEach
+    void setPort() {
+        RestAssured.port = port;
+    }
+
     /**
      * Property 1: Bug Condition - REST Endpoints Return 404
      * 
@@ -90,7 +96,6 @@ public class RestProtocolBugExplorationTest {
     @Label("Bug Condition: POST /v1/traces returns 404 on unfixed code (expects 202 on fixed)")
     void restTracesEndpointReturns404OnUnfixedCode(@ForAll("validOtlpTraceJson") String tracePayload) {
         given()
-            .port(port)
             .contentType(ContentType.JSON)
             .body(tracePayload)
         .when()
@@ -115,7 +120,6 @@ public class RestProtocolBugExplorationTest {
     @Label("Bug Condition: POST /v1/metrics returns 404 on unfixed code (expects 202 on fixed)")
     void restMetricsEndpointReturns404OnUnfixedCode(@ForAll("validOtlpMetricsJson") String metricsPayload) {
         given()
-            .port(port)
             .contentType(ContentType.JSON)
             .body(metricsPayload)
         .when()
@@ -139,7 +143,6 @@ public class RestProtocolBugExplorationTest {
     @Label("Bug Condition: POST /v1/logs returns 404 on unfixed code (expects 202 on fixed)")
     void restLogsEndpointReturns404OnUnfixedCode(@ForAll("validOtlpLogsJson") String logsPayload) {
         given()
-            .port(port)
             .contentType(ContentType.JSON)
             .body(logsPayload)
         .when()
