@@ -1,4 +1,4 @@
-{{- if and .Values.query-api.enabled .Values.query-api.ingress.enabled }}
+{{- if and (index .Values "query-api").enabled (index .Values "query-api").ingress.enabled }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -8,10 +8,10 @@ metadata:
     {{- include "nexus-platform.labels" . | nindent 4 }}
     app.kubernetes.io/component: query-api
   annotations:
-    {{- if .Values.query-api.ingress.className }}
-    kubernetes.io/ingress.class: {{ .Values.query-api.ingress.className }}
+    {{- if (index .Values "query-api").ingress.className }}
+    kubernetes.io/ingress.class: {{ (index .Values "query-api").ingress.className }}
     {{- end }}
-    {{- with .Values.query-api.ingress.annotations }}
+    {{- with (index .Values "query-api").ingress.annotations }}
     {{- toYaml . | nindent 4 }}
     {{- end }}
     # Common annotations
@@ -26,27 +26,27 @@ metadata:
     nginx.ingress.kubernetes.io/proxy-send-timeout: "30"
     nginx.ingress.kubernetes.io/proxy-read-timeout: "30"
     # CORS (if enabled)
-    {{- if .Values.query-api.ingress.cors.enabled }}
+    {{- if (index .Values "query-api").ingress.cors.enabled }}
     nginx.ingress.kubernetes.io/enable-cors: "true"
-    nginx.ingress.kubernetes.io/cors-allow-origin: {{ .Values.query-api.ingress.cors.allowOrigin | quote }}
-    nginx.ingress.kubernetes.io/cors-allow-methods: {{ .Values.query-api.ingress.cors.allowMethods | quote }}
-    nginx.ingress.kubernetes.io/cors-allow-headers: {{ .Values.query-api.ingress.cors.allowHeaders | quote }}
-    nginx.ingress.kubernetes.io/cors-max-age: {{ .Values.query-api.ingress.cors.maxAge | quote }}
+    nginx.ingress.kubernetes.io/cors-allow-origin: {{ (index .Values "query-api").ingress.cors.allowOrigin | quote }}
+    nginx.ingress.kubernetes.io/cors-allow-methods: {{ (index .Values "query-api").ingress.cors.allowMethods | quote }}
+    nginx.ingress.kubernetes.io/cors-allow-headers: {{ (index .Values "query-api").ingress.cors.allowHeaders | quote }}
+    nginx.ingress.kubernetes.io/cors-max-age: {{ (index .Values "query-api").ingress.cors.maxAge | quote }}
     {{- end }}
     # Request size limit
     nginx.ingress.kubernetes.io/proxy-body-size: "1m"
     # Authentication (if using OAuth2 proxy)
-    {{- if .Values.query-api.ingress.auth.enabled }}
-    nginx.ingress.kubernetes.io/auth-url: {{ .Values.query-api.ingress.auth.url | quote }}
-    nginx.ingress.kubernetes.io/auth-signin: {{ .Values.query-api.ingress.auth.signin | quote }}
+    {{- if (index .Values "query-api").ingress.auth.enabled }}
+    nginx.ingress.kubernetes.io/auth-url: {{ (index .Values "query-api").ingress.auth.url | quote }}
+    nginx.ingress.kubernetes.io/auth-signin: {{ (index .Values "query-api").ingress.auth.signin | quote }}
     {{- end }}
 spec:
-  {{- if .Values.query-api.ingress.className }}
-  ingressClassName: {{ .Values.query-api.ingress.className }}
+  {{- if (index .Values "query-api").ingress.className }}
+  ingressClassName: {{ (index .Values "query-api").ingress.className }}
   {{- end }}
-  {{- if .Values.query-api.ingress.tls }}
+  {{- if (index .Values "query-api").ingress.tls }}
   tls:
-    {{- range .Values.query-api.ingress.tls }}
+    {{- range (index .Values "query-api").ingress.tls }}
     - hosts:
         {{- range .hosts }}
         - {{ . | quote }}
@@ -55,7 +55,7 @@ spec:
     {{- end }}
   {{- end }}
   rules:
-    {{- range .Values.query-api.ingress.hosts }}
+    {{- range (index .Values "query-api").ingress.hosts }}
     - host: {{ .host | quote }}
       http:
         paths:
@@ -66,7 +66,7 @@ spec:
               service:
                 name: {{ include "nexus-platform.fullname" $ }}-query-api
                 port:
-                  number: {{ $.Values.query-api.service.port }}
+                  number: {{ (index $.Values "query-api").service.port }}
           {{- end }}
     {{- end }}
 {{- end }}

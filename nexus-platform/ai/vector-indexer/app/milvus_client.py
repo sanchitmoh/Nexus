@@ -59,7 +59,8 @@ class SpanEmbeddingStore:
     def precreate_tenant_partition(self, tenant_id: str) -> None:
         try:
             from pymilvus import MilvusClient
-        except Exception:
+            from pymilvus.exceptions import MilvusException
+        except ImportError:
             logger.exception("pymilvus import failed")
             return
 
@@ -68,7 +69,7 @@ class SpanEmbeddingStore:
         try:
             if not client.has_partition(self._settings.milvus_collection, partition_name):
                 client.create_partition(self._settings.milvus_collection, partition_name)
-        except Exception:
+        except (MilvusException, RuntimeError, ValueError, OSError):
             logger.info("Milvus partition key manages tenant partition=%s", partition_name)
 
     def upsert(self, candidate: SpanEmbeddingCandidate, embedding: list[float]) -> None:

@@ -1,4 +1,4 @@
-{{- if and .Values.clickhouse-writer.enabled .Values.clickhouse-writer.autoscaling.enabled }}
+{{- if and (index .Values "clickhouse-writer").enabled (index .Values "clickhouse-writer").autoscaling.enabled }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -12,22 +12,22 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: {{ include "nexus-platform.fullname" . }}-clickhouse-writer
-  minReplicas: {{ .Values.clickhouse-writer.autoscaling.minReplicas }}
-  maxReplicas: {{ .Values.clickhouse-writer.autoscaling.maxReplicas }}
+  minReplicas: {{ (index .Values "clickhouse-writer").autoscaling.minReplicas }}
+  maxReplicas: {{ (index .Values "clickhouse-writer").autoscaling.maxReplicas }}
   metrics:
   - type: Resource
     resource:
       name: cpu
       target:
         type: Utilization
-        averageUtilization: {{ .Values.clickhouse-writer.autoscaling.targetCPUUtilizationPercentage }}
+        averageUtilization: {{ (index .Values "clickhouse-writer").autoscaling.targetCPUUtilizationPercentage }}
   - type: Resource
     resource:
       name: memory
       target:
         type: Utilization
-        averageUtilization: {{ .Values.clickhouse-writer.autoscaling.targetMemoryUtilizationPercentage }}
-  {{- if .Values.clickhouse-writer.autoscaling.customMetrics }}
+        averageUtilization: {{ (index .Values "clickhouse-writer").autoscaling.targetMemoryUtilizationPercentage }}
+  {{- if (index .Values "clickhouse-writer").autoscaling.customMetrics }}
   # Custom metric: Kafka consumer lag
   - type: Pods
     pods:

@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.Collections;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -53,7 +54,7 @@ class DeprecationInterceptorIT {
     @Test
     void v1IncidentsEndpoint_shouldIncludeDeprecationHeaders() throws Exception {
         // Mock the JDBC response
-        when(postgresJdbc.queryForList(anyString(), any(), any()))
+        when(postgresJdbc.queryForList(anyString(), anyString(), anyInt()))
                 .thenReturn(Collections.emptyList());
 
         mockMvc.perform(get("/api/v1/incidents")

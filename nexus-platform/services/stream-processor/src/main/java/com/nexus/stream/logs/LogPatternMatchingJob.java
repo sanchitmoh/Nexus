@@ -38,8 +38,7 @@ public final class LogPatternMatchingJob {
         );
 
         SingleOutputStreamOperator<PatternMatchEvent> patternMatches = logs
-                .sideOutputLateData(LATE_LOGS)
-                .process(new LogPatternMatchFunction(loader, Duration.ofMinutes(1)))
+                .process(new LogPatternMatchFunction(loader, Duration.ofMinutes(1), LATE_LOGS))
                 .name("aho-corasick-log-pattern-match");
 
         patternMatches.sinkTo(NexusKafka.exactlyOnceSink(

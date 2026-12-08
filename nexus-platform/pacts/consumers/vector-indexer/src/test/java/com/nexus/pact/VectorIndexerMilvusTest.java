@@ -5,6 +5,7 @@ import au.com.dius.pact.consumer.dsl.PactDslJsonBody;
 import au.com.dius.pact.consumer.dsl.PactDslWithProvider;
 import au.com.dius.pact.consumer.junit5.PactConsumerTestExt;
 import au.com.dius.pact.consumer.junit5.PactTestFor;
+import au.com.dius.pact.core.model.PactSpecVersion;
 import au.com.dius.pact.core.model.RequestResponsePact;
 import au.com.dius.pact.core.model.annotations.Pact;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -13,6 +14,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.http.*;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.Instant;
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * perspective of the Vector Indexer (consumer).
  */
 @ExtendWith(PactConsumerTestExt.class)
-@PactTestFor(providerName = "milvus", port = "19530")
+@PactTestFor(providerName = "milvus", pactVersion = PactSpecVersion.V3)
 public class VectorIndexerMilvusTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
@@ -34,12 +36,6 @@ public class VectorIndexerMilvusTest {
      */
     @Pact(consumer = "vector-indexer")
     public RequestResponsePact insertEmbeddingContract(PactDslWithProvider builder) {
-        // Create a sample embedding vector (1536 dimensions for OpenAI ada-002)
-        PactDslJsonArray embeddingVector = new PactDslJsonArray();
-        for (int i = 0; i < 10; i++) {  // Shortened for test
-            embeddingVector.numberType(0.123 + (i * 0.001));
-        }
-
         return builder
             .given("collection tenant_123_embeddings exists")
             .uponReceiving("insert embedding request")
@@ -51,12 +47,23 @@ public class VectorIndexerMilvusTest {
                 .array("data")
                     .object()
                         .stringMatcher("id", "[a-f0-9-]{36}", "550e8400-e29b-41d4-a716-446655440000")
-                        .array("vector", embeddingVector)
+                        .array("vector")
+                            .numberType(0.123)
+                            .numberType(0.124)
+                            .numberType(0.125)
+                            .numberType(0.126)
+                            .numberType(0.127)
+                            .numberType(0.128)
+                            .numberType(0.129)
+                            .numberType(0.130)
+                            .numberType(0.131)
+                            .numberType(0.132)
+                        .closeArray()
                         .object("metadata")
                             .uuid("event_id")
                             .stringType("event_type", "span.received")
                             .stringType("service_name", "api-gateway")
-                            .datetime("timestamp", "yyyy-MM-dd'T'HH:mm:ss'Z'", "2026-07-21T10:30:00Z")
+                            .datetime("timestamp", "yyyy-MM-dd'T'HH:mm:ss'Z'", Instant.parse("2026-07-21T10:30:00Z"))
                         .closeObject()
                     .closeObject()
                 .closeArray()
@@ -68,10 +75,10 @@ public class VectorIndexerMilvusTest {
                 .numberValue("code", 0)
                 .stringValue("message", "success")
                 .object("data")
+                    .numberValue("insertCount", 1)
                     .array("insertIds")
                         .stringValue("550e8400-e29b-41d4-a716-446655440000")
                     .closeArray()
-                    .numberValue("insertCount", 1)
                 .closeObject()
             )
             .toPact();
@@ -82,12 +89,6 @@ public class VectorIndexerMilvusTest {
      */
     @Pact(consumer = "vector-indexer")
     public RequestResponsePact searchSimilarVectorsContract(PactDslWithProvider builder) {
-        // Query vector
-        PactDslJsonArray queryVector = new PactDslJsonArray();
-        for (int i = 0; i < 10; i++) {
-            queryVector.numberType(0.125 + (i * 0.001));
-        }
-
         return builder
             .given("embeddings exist in collection")
             .uponReceiving("search for similar vectors")
@@ -96,9 +97,20 @@ public class VectorIndexerMilvusTest {
             .headers(Map.of("Content-Type", "application/json"))
             .body(new PactDslJsonBody()
                 .stringValue("collectionName", "tenant_123_embeddings")
-                .array("data", queryVector)
                 .numberValue("limit", 10)
                 .stringValue("metricType", "COSINE")
+                .array("data")
+                    .numberType(0.125)
+                    .numberType(0.126)
+                    .numberType(0.127)
+                    .numberType(0.128)
+                    .numberType(0.129)
+                    .numberType(0.130)
+                    .numberType(0.131)
+                    .numberType(0.132)
+                    .numberType(0.133)
+                    .numberType(0.134)
+                .closeArray()
                 .array("outputFields")
                     .stringValue("id")
                     .stringValue("metadata")

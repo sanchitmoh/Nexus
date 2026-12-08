@@ -1,4 +1,4 @@
-{{- if and .Values.ai-orchestrator.enabled .Values.ai-orchestrator.autoscaling.enabled }}
+{{- if and (index .Values "ai-orchestrator").enabled (index .Values "ai-orchestrator").autoscaling.enabled }}
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
@@ -12,40 +12,40 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: {{ include "nexus-platform.fullname" . }}-ai-orchestrator-api
-  minReplicas: {{ .Values.ai-orchestrator.autoscaling.minReplicas | default 2 }}
-  maxReplicas: {{ .Values.ai-orchestrator.autoscaling.maxReplicas | default 10 }}
+  minReplicas: {{ (index .Values "ai-orchestrator").autoscaling.minReplicas | default 2 }}
+  maxReplicas: {{ (index .Values "ai-orchestrator").autoscaling.maxReplicas | default 10 }}
   metrics:
   - type: Resource
     resource:
       name: cpu
       target:
         type: Utilization
-        averageUtilization: {{ .Values.ai-orchestrator.autoscaling.targetCPUUtilizationPercentage | default 70 }}
+        averageUtilization: {{ (index .Values "ai-orchestrator").autoscaling.targetCPUUtilizationPercentage | default 70 }}
   - type: Resource
     resource:
       name: memory
       target:
         type: Utilization
-        averageUtilization: {{ .Values.ai-orchestrator.autoscaling.targetMemoryUtilizationPercentage | default 80 }}
-  {{- if .Values.ai-orchestrator.autoscaling.customMetrics }}
+        averageUtilization: {{ (index .Values "ai-orchestrator").autoscaling.targetMemoryUtilizationPercentage | default 80 }}
+  {{- if (index .Values "ai-orchestrator").autoscaling.customMetrics }}
   - type: Pods
     pods:
       metric:
         name: ai_inference_queue_depth
       target:
         type: AverageValue
-        averageValue: {{ .Values.ai-orchestrator.autoscaling.targetQueueDepth | default "100" }}
+        averageValue: {{ (index .Values "ai-orchestrator").autoscaling.targetQueueDepth | default "100" }}
   - type: Pods
     pods:
       metric:
         name: ai_inference_latency_p99_seconds
       target:
         type: AverageValue
-        averageValue: {{ .Values.ai-orchestrator.autoscaling.targetLatencyP99 | default "5" }}
+        averageValue: {{ (index .Values "ai-orchestrator").autoscaling.targetLatencyP99 | default "5" }}
   {{- end }}
   behavior:
     scaleDown:
-      stabilizationWindowSeconds: {{ .Values.ai-orchestrator.autoscaling.scaleDownStabilizationWindowSeconds | default 300 }}
+      stabilizationWindowSeconds: {{ (index .Values "ai-orchestrator").autoscaling.scaleDownStabilizationWindowSeconds | default 300 }}
       policies:
       - type: Percent
         value: 50
@@ -55,7 +55,7 @@ spec:
         periodSeconds: 60
       selectPolicy: Min
     scaleUp:
-      stabilizationWindowSeconds: {{ .Values.ai-orchestrator.autoscaling.scaleUpStabilizationWindowSeconds | default 0 }}
+      stabilizationWindowSeconds: {{ (index .Values "ai-orchestrator").autoscaling.scaleUpStabilizationWindowSeconds | default 0 }}
       policies:
       - type: Percent
         value: 100
@@ -78,21 +78,21 @@ spec:
     apiVersion: apps/v1
     kind: Deployment
     name: {{ include "nexus-platform.fullname" . }}-ai-orchestrator-worker
-  minReplicas: {{ .Values.ai-orchestrator.autoscaling.workerMinReplicas | default 3 }}
-  maxReplicas: {{ .Values.ai-orchestrator.autoscaling.workerMaxReplicas | default 20 }}
+  minReplicas: {{ (index .Values "ai-orchestrator").autoscaling.workerMinReplicas | default 3 }}
+  maxReplicas: {{ (index .Values "ai-orchestrator").autoscaling.workerMaxReplicas | default 20 }}
   metrics:
   - type: Resource
     resource:
       name: cpu
       target:
         type: Utilization
-        averageUtilization: {{ .Values.ai-orchestrator.autoscaling.targetCPUUtilizationPercentage | default 70 }}
+        averageUtilization: {{ (index .Values "ai-orchestrator").autoscaling.targetCPUUtilizationPercentage | default 70 }}
   - type: Resource
     resource:
       name: memory
       target:
         type: Utilization
-        averageUtilization: {{ .Values.ai-orchestrator.autoscaling.targetMemoryUtilizationPercentage | default 80 }}
+        averageUtilization: {{ (index .Values "ai-orchestrator").autoscaling.targetMemoryUtilizationPercentage | default 80 }}
   behavior:
     scaleDown:
       stabilizationWindowSeconds: 300

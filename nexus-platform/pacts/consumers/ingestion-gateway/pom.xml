@@ -24,6 +24,18 @@
         <kafka.version>3.7.0</kafka.version>
     </properties>
 
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.junit</groupId>
+                <artifactId>junit-bom</artifactId>
+                <version>${junit.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
     <dependencies>
         <!-- Pact JVM Consumer -->
         <dependency>
@@ -93,7 +105,7 @@
                 <version>3.2.5</version>
                 <configuration>
                     <systemPropertyVariables>
-                        <pact.rootDir>../../../pacts</pact.rootDir>
+                        <pact.rootDir>target/pacts</pact.rootDir>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

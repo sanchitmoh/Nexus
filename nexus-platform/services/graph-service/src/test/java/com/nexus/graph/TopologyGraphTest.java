@@ -1,8 +1,8 @@
 package com.nexus.graph;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.neo4j.driver.Driver;
@@ -33,8 +33,12 @@ class TopologyGraphTest {
     @Mock
     private Result result;
 
-    @InjectMocks
     private TopologyGraph topologyGraph;
+
+    @BeforeEach
+    void setUp() {
+        topologyGraph = new TopologyGraph(driver, false);
+    }
 
     @Test
     void upsertEdge_shouldMergeBothServicesAndRelationship() {

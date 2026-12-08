@@ -1,4 +1,4 @@
-{{- if .Values.ai-orchestrator.enabled }}
+{{- if (index .Values "ai-orchestrator").enabled }}
 apiVersion: v1
 kind: Service
 metadata:
@@ -12,13 +12,13 @@ metadata:
     prometheus.io/port: "9090"
     prometheus.io/path: "/actuator/prometheus"
 spec:
-  type: {{ .Values.ai-orchestrator.api.service.type | default "ClusterIP" }}
+  type: {{ (index .Values "ai-orchestrator").api.service.type | default "ClusterIP" }}
   ports:
-  - port: {{ .Values.ai-orchestrator.api.service.port | default 8080 }}
+  - port: {{ (index .Values "ai-orchestrator").api.service.port | default 8080 }}
     targetPort: http
     protocol: TCP
     name: http
-  - port: {{ .Values.ai-orchestrator.api.service.metricsPort | default 9090 }}
+  - port: {{ (index .Values "ai-orchestrator").api.service.metricsPort | default 9090 }}
     targetPort: metrics
     protocol: TCP
     name: metrics

@@ -210,7 +210,7 @@ jobs:
 
       - name: Scan local image with Trivy
         if: needs.prepare.outputs.should_push != 'true'
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@0.35.0
         with:
           image-ref: ${{ env.REGISTRY }}/${{ needs.prepare.outputs.repo_lower }}/${{ matrix.service }}:pr-scan
           format: sarif
@@ -220,7 +220,7 @@ jobs:
 
       - name: Scan pushed image with Trivy
         if: needs.prepare.outputs.should_push == 'true'
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@0.35.0
         with:
           image-ref: ${{ env.REGISTRY }}/${{ needs.prepare.outputs.repo_lower }}/${{ matrix.service }}@${{ steps.build_push.outputs.digest }}
           format: sarif
@@ -230,7 +230,7 @@ jobs:
 
       - name: Upload Trivy SARIF to GitHub Security
         if: always()
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-${{ matrix.service }}.sarif
           category: trivy-image-${{ matrix.service }}
@@ -243,3 +243,5 @@ jobs:
           subject-name: ${{ env.REGISTRY }}/${{ needs.prepare.outputs.repo_lower }}/${{ matrix.service }}
           subject-digest: ${{ steps.build_push.outputs.digest }}
           push-to-registry: true
+
+

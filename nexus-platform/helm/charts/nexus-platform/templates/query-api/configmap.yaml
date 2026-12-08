@@ -1,4 +1,4 @@
-{{- if .Values.query-api.enabled }}
+{{- if (index .Values "query-api").enabled }}
 apiVersion: v1
 kind: ConfigMap
 metadata:

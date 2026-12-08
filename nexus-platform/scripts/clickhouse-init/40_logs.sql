@@ -8,8 +8,7 @@ CREATE TABLE IF NOT EXISTS nexus.logs
     trace_id        Nullable(String)        CODEC(ZSTD(3)),
     span_id         Nullable(String)        CODEC(ZSTD(3)),
     attributes      Map(String, String)     CODEC(ZSTD(9)),
-    resource_attrs  Map(String, String)     CODEC(ZSTD(9)),
-    INDEX idx_service service_name TYPE bloom_filter GRANULARITY 1
+    resource_attrs  Map(String, String)     CODEC(ZSTD(9))
 )
 ENGINE = MergeTree()
 PARTITION BY (tenant_id, toYYYYMMDD(timestamp))

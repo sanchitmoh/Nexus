@@ -1,4 +1,4 @@
-{{- if .Values.ingestion-gateway.enabled }}
+{{- if (index .Values "ingestion-gateway").enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -8,8 +8,8 @@ metadata:
     {{- include "nexus-platform.labels" . | nindent 4 }}
     app.kubernetes.io/component: ingestion-gateway
 spec:
-  {{- if not .Values.ingestion-gateway.autoscaling.enabled }}
-  replicas: {{ .Values.ingestion-gateway.replicaCount }}
+  {{- if not (index .Values "ingestion-gateway").autoscaling.enabled }}
+  replicas: {{ (index .Values "ingestion-gateway").replicaCount }}
   {{- end }}
   selector:
     matchLabels:
@@ -26,7 +26,7 @@ spec:
       labels:
         {{- include "nexus-platform.selectorLabels" . | nindent 8 }}
         app.kubernetes.io/component: ingestion-gateway
-        version: {{ .Values.ingestion-gateway.image.tag | quote }}
+        version: {{ (index .Values "ingestion-gateway").image.tag | quote }}
     spec:
       {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
@@ -41,8 +41,8 @@ spec:
           type: RuntimeDefault
       containers:
       - name: ingestion-gateway
-        image: "{{ .Values.global.imageRegistry }}/{{ .Values.ingestion-gateway.image.repository }}:{{ .Values.ingestion-gateway.image.tag }}"
-        imagePullPolicy: {{ .Values.ingestion-gateway.image.pullPolicy }}
+        image: "{{ .Values.global.imageRegistry }}/{{ (index .Values "ingestion-gateway").image.repository }}:{{ (index .Values "ingestion-gateway").image.tag }}"
+        imagePullPolicy: {{ (index .Values "ingestion-gateway").image.pullPolicy }}
         securityContext:
           allowPrivilegeEscalation: false
           capabilities:
@@ -61,7 +61,7 @@ spec:
           protocol: TCP
         env:
         - name: SPRING_PROFILES_ACTIVE
-          value: {{ .Values.ingestion-gateway.env.SPRING_PROFILES_ACTIVE | quote }}
+          value: {{ (index .Values "ingestion-gateway").env.SPRING_PROFILES_ACTIVE | quote }}
         - name: KAFKA_BOOTSTRAP_SERVERS
           value: {{ include "nexus-platform.kafkaBootstrapServers" . | quote }}
         - name: POSTGRES_URL
@@ -82,7 +82,7 @@ spec:
         - name: REDIS_HOST
           value: {{ include "nexus-platform.redisHost" . | quote }}
         - name: JAVA_OPTS
-          value: {{ .Values.ingestion-gateway.env.JAVA_OPTS | quote }}
+          value: {{ (index .Values "ingestion-gateway").env.JAVA_OPTS | quote }}
         - name: OTEL_SERVICE_NAME
           value: "ingestion-gateway"
         - name: OTEL_EXPORTER_OTLP_ENDPOINT
@@ -114,7 +114,7 @@ spec:
           periodSeconds: 5
           failureThreshold: 30
         resources:
-          {{- toYaml .Values.ingestion-gateway.resources | nindent 10 }}
+          {{- toYaml (index .Values "ingestion-gateway").resources | nindent 10 }}
         volumeMounts:
         - name: tmp
           mountPath: /tmp
@@ -125,15 +125,15 @@ spec:
         emptyDir: {}
       - name: logs
         emptyDir: {}
-      {{- with .Values.ingestion-gateway.nodeSelector }}
+      {{- with (index .Values "ingestion-gateway").nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.ingestion-gateway.affinity }}
+      {{- with (index .Values "ingestion-gateway").affinity }}
       affinity:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      {{- with .Values.ingestion-gateway.tolerations }}
+      {{- with (index .Values "ingestion-gateway").tolerations }}
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}

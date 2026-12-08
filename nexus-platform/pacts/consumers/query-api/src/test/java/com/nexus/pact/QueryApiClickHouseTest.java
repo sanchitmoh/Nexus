@@ -4,15 +4,16 @@ import au.com.dius.pact.consumer.dsl.PactDslJsonArray;
 import au.com.dius.pact.consumer.dsl.PactDslWithProvider;
 import au.com.dius.pact.consumer.junit5.PactConsumerTestExt;
 import au.com.dius.pact.consumer.junit5.PactTestFor;
+import au.com.dius.pact.core.model.PactSpecVersion;
 import au.com.dius.pact.core.model.RequestResponsePact;
 import au.com.dius.pact.core.model.annotations.Pact;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.Instant;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -24,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * perspective of the Query API (consumer).
  */
 @ExtendWith(PactConsumerTestExt.class)
-@PactTestFor(providerName = "clickhouse", port = "8123")
+@PactTestFor(providerName = "clickhouse", pactVersion = PactSpecVersion.V3)
 public class QueryApiClickHouseTest {
 
     /**
@@ -41,11 +42,10 @@ public class QueryApiClickHouseTest {
             .willRespondWith()
             .status(200)
             .headers(Map.of("Content-Type", "application/json"))
-            .body(new PactDslJsonArray()
-                .minArrayLike(1, 2)
+            .body(PactDslJsonArray.arrayMinLike(1, 2)
                     .uuid("event_id")
                     .stringValue("tenant_id", "tenant-123")
-                    .datetime("event_time", "yyyy-MM-dd'T'HH:mm:ss'Z'", "2026-07-21T10:30:00Z")
+                    .datetime("event_time", "yyyy-MM-dd'T'HH:mm:ss'Z'", Instant.parse("2026-07-21T10:30:00Z"))
                     .stringType("event_type", "span.received")
                     .object("metadata")
                         .stringType("service_name", "test-service")
@@ -53,7 +53,6 @@ public class QueryApiClickHouseTest {
                         .stringType("trace_id", "5B8EFFF798038103D269B633813FC60C")
                     .closeObject()
                 .closeObject()
-                .closeArray()
             )
             .toPact();
     }
@@ -72,13 +71,12 @@ public class QueryApiClickHouseTest {
             .willRespondWith()
             .status(200)
             .headers(Map.of("Content-Type", "application/json"))
-            .body(new PactDslJsonArray()
-                .minArrayLike(1, 2)
+            .body(PactDslJsonArray.arrayMinLike(1, 2)
                     .stringValue("tenant_id", "tenant-123")
                     .stringType("metric_name", "http.request.duration")
                     .stringType("service_name", "api-gateway")
-                    .datetime("window_start", "yyyy-MM-dd'T'HH:mm:ss'Z'", "2026-07-20T10:00:00Z")
-                    .datetime("window_end", "yyyy-MM-dd'T'HH:mm:ss'Z'", "2026-07-20T11:00:00Z")
+                    .datetime("window_start", "yyyy-MM-dd'T'HH:mm:ss'Z'", Instant.parse("2026-07-20T10:00:00Z"))
+                    .datetime("window_end", "yyyy-MM-dd'T'HH:mm:ss'Z'", Instant.parse("2026-07-20T11:00:00Z"))
                     .numberType("count", 1250)
                     .numberType("sum", 15620.5)
                     .numberType("avg", 12.5)
@@ -88,7 +86,6 @@ public class QueryApiClickHouseTest {
                     .numberType("p95", 45.2)
                     .numberType("p99", 120.3)
                 .closeObject()
-                .closeArray()
             )
             .toPact();
     }
@@ -107,14 +104,13 @@ public class QueryApiClickHouseTest {
             .willRespondWith()
             .status(200)
             .headers(Map.of("Content-Type", "application/json"))
-            .body(new PactDslJsonArray()
-                .minArrayLike(1, 1)
+            .body(PactDslJsonArray.arrayMinLike(1, 1)
                     .uuid("alert_id")
                     .stringValue("tenant_id", "tenant-123")
                     .stringType("alert_name", "High Error Rate")
                     .stringType("severity", "CRITICAL")
                     .stringValue("status", "FIRING")
-                    .datetime("fired_at", "yyyy-MM-dd'T'HH:mm:ss'Z'", "2026-07-21T10:15:00Z")
+                    .datetime("fired_at", "yyyy-MM-dd'T'HH:mm:ss'Z'", Instant.parse("2026-07-21T10:15:00Z"))
                     .stringType("service_name", "checkout-service")
                     .object("labels")
                         .stringType("environment", "production")
@@ -125,7 +121,6 @@ public class QueryApiClickHouseTest {
                         .stringType("description", "Current error rate: 8.5%")
                     .closeObject()
                 .closeObject()
-                .closeArray()
             )
             .toPact();
     }

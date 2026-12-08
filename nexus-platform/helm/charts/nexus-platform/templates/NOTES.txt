@@ -15,33 +15,33 @@ Environment: {{ .Values.global.environment }}
 
 🚀 SERVICES DEPLOYED:
 
-{{- if .Values.ingestion-gateway.enabled }}
-  ✓ Ingestion Gateway ({{ .Values.ingestion-gateway.replicaCount }} replicas)
+{{- if (index .Values "ingestion-gateway").enabled }}
+  ✓ Ingestion Gateway ({{ (index .Values "ingestion-gateway").replicaCount }} replicas)
 {{- end }}
-{{- if .Values.clickhouse-writer.enabled }}
-  ✓ ClickHouse Writer ({{ .Values.clickhouse-writer.replicaCount }} replicas)
+{{- if (index .Values "clickhouse-writer").enabled }}
+  ✓ ClickHouse Writer ({{ (index .Values "clickhouse-writer").replicaCount }} replicas)
 {{- end }}
-{{- if .Values.query-api.enabled }}
-  ✓ Query API ({{ .Values.query-api.replicaCount }} replicas)
+{{- if (index .Values "query-api").enabled }}
+  ✓ Query API ({{ (index .Values "query-api").replicaCount }} replicas)
 {{- end }}
 {{- if .Values.flink.enabled }}
   ✓ Apache Flink ({{ .Values.flink.jobmanager.replicaCount }} JobManager, {{ .Values.flink.taskmanager.replicaCount }} TaskManagers)
 {{- end }}
-{{- if .Values.ai-orchestrator.enabled }}
-  ✓ AI Orchestrator ({{ .Values.ai-orchestrator.api.replicaCount }} API, {{ .Values.ai-orchestrator.worker.replicaCount }} Workers)
+{{- if (index .Values "ai-orchestrator").enabled }}
+  ✓ AI Orchestrator ({{ (index .Values "ai-orchestrator").api.replicaCount }} API, {{ (index .Values "ai-orchestrator").worker.replicaCount }} Workers)
 {{- end }}
-{{- if .Values.vector-indexer.enabled }}
-  ✓ Vector Indexer ({{ .Values.vector-indexer.replicaCount }} replicas)
+{{- if (index .Values "vector-indexer").enabled }}
+  ✓ Vector Indexer ({{ (index .Values "vector-indexer").replicaCount }} replicas)
 {{- end }}
 
 ═══════════════════════════════════════════════════════════════
 
 📡 ACCESS YOUR SERVICES:
 
-{{- if .Values.query-api.enabled }}
-{{- if .Values.query-api.ingress.enabled }}
+{{- if (index .Values "query-api").enabled }}
+{{- if (index .Values "query-api").ingress.enabled }}
 Query API (HTTPS):
-  {{- range .Values.query-api.ingress.hosts }}
+  {{- range (index .Values "query-api").ingress.hosts }}
   https://{{ .host }}
   {{- end }}
 {{- else }}

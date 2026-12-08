@@ -190,6 +190,12 @@ vector-indexer:
 kafka:
   enabled: true
   replicaCount: 1
+  kraft:
+    enabled: false
+  controller:
+    replicaCount: 0
+  broker:
+    replicaCount: 1
   auth:
     enabled: false
   persistence:

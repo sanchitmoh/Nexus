@@ -47,7 +47,7 @@ class IngestionGatewayApplicationIT {
         NexusPlatformContainers.registerProperties(registry);
         registry.add("nexus.grpc.enabled", () -> "false");
         registry.add("spring.flyway.enabled", () -> "true");
-        registry.add("nexus.kafka.schema-registry-url", () -> "http://localhost:8081");
+        registry.add("nexus.kafka.schema-registry-url", () -> "mock://test");
     }
 
     @Test

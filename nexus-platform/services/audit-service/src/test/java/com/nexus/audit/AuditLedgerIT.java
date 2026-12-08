@@ -62,11 +62,11 @@ class AuditLedgerIT {
     @Test
     void concurrentAppendsForOneTenantStayValid() throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(8);
-        List<Future<?>> futures = java.util.stream.IntStream.range(0, 40)
+        List<Future<String>> futures = java.util.stream.IntStream.range(0, 40)
                 .mapToObj(i -> pool.submit(() -> ledger.append(new AuditEvent(
                         "tenant-c", "INCIDENT", null, "RECORDED", "{\"tenantId\":\"tenant-c\",\"n\":" + i + "}"))))
                 .toList();
-        for (Future<?> f : futures) {
+        for (Future<String> f : futures) {
             f.get();
         }
         pool.shutdown();

@@ -5,14 +5,16 @@
 
 ARG JAVA_VERSION=21
 
-FROM eclipse-temurin:${JAVA_VERSION}-jdk-alpine AS builder
+FROM eclipse-temurin:${JAVA_VERSION}-jdk AS builder
 ARG SERVICE_NAME
 RUN test -n "${SERVICE_NAME}" || (echo "SERVICE_NAME build-arg is required" && exit 1)
 
 WORKDIR /build
 
-# Install maven
-RUN apk add --no-cache maven
+# Install maven (Debian-based builder ensures glibc is available for protoc-gen-grpc-java)
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends maven \
+    && rm -rf /var/lib/apt/lists/*
 
 # Copy root POM and all Maven modules (required for Maven reactor resolution)
 COPY pom.xml ./
