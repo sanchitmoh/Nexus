@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCallback;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -35,9 +36,13 @@ public class AuditLedger {
     private String appendInTransaction(AuditEvent event) {
         UUID tenantUuid = toUuid(event.tenantId());
         ensureTenant(tenantUuid, event.tenantId());
-        // Use CRC32 hash of tenant ID as advisory lock key (pg_advisory_xact_lock requires bigint)
+        // Use numeric hash of tenant ID as advisory lock key (pg_advisory_xact_lock is void, no return value)
         long lockKey = Math.abs((long) event.tenantId().hashCode());
-        jdbc.queryForObject("SELECT pg_advisory_xact_lock(?)", Long.class, lockKey);
+        jdbc.execute("SELECT pg_advisory_xact_lock(?)", (PreparedStatementCallback<Void>) ps -> {
+            ps.setLong(1, lockKey);
+            ps.execute();
+            return null;
+        });
 
         String prevHash = latestChainHash(tenantUuid);
         String payloadHash = Hashing.sha256Hex(event.payload());
