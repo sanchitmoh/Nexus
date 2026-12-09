@@ -35,7 +35,9 @@ public class AuditLedger {
     private String appendInTransaction(AuditEvent event) {
         UUID tenantUuid = toUuid(event.tenantId());
         ensureTenant(tenantUuid, event.tenantId());
-        jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?))", Long.class, event.tenantId());
+        // Use CRC32 hash of tenant ID as advisory lock key (pg_advisory_xact_lock requires bigint)
+        long lockKey = Math.abs((long) event.tenantId().hashCode());
+        jdbc.queryForObject("SELECT pg_advisory_xact_lock(?)", Long.class, lockKey);
 
         String prevHash = latestChainHash(tenantUuid);
         String payloadHash = Hashing.sha256Hex(event.payload());
