@@ -3,7 +3,6 @@ package com.nexus.audit;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -36,16 +35,10 @@ public class AuditLedger {
     private String appendInTransaction(AuditEvent event) {
         UUID tenantUuid = toUuid(event.tenantId());
         ensureTenant(tenantUuid, event.tenantId());
-        // Use numeric hash of tenant ID as advisory lock key
+        // Acquire advisory lock for this tenant using numeric hash
+        // pg_advisory_xact_lock returns void, so we just execute the statement
         long lockKey = Math.abs((long) event.tenantId().hashCode());
-        // pg_advisory_xact_lock returns void; execute using ConnectionCallback
-        jdbc.execute((ConnectionCallback<Void>) conn -> {
-            try (var ps = conn.prepareStatement("SELECT pg_advisory_xact_lock(?)")) {
-                ps.setLong(1, lockKey);
-                ps.execute();
-            }
-            return null;
-        });
+        jdbc.update("SELECT pg_advisory_xact_lock(?)", lockKey);
 
         String prevHash = latestChainHash(tenantUuid);
         String payloadHash = Hashing.sha256Hex(event.payload());
