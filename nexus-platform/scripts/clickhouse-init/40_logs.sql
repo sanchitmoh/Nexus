@@ -13,5 +13,5 @@ CREATE TABLE IF NOT EXISTS nexus.logs
 ENGINE = MergeTree()
 PARTITION BY (tenant_id, toYYYYMMDD(timestamp))
 ORDER BY (tenant_id, service_name, timestamp)
-TTL timestamp + INTERVAL 30 DAY
+TTL toDateTime(timestamp) + INTERVAL 30 DAY
 SETTINGS index_granularity = 8192;

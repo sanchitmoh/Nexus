@@ -11,5 +11,5 @@ CREATE TABLE IF NOT EXISTS nexus.metrics
 ENGINE = MergeTree()
 PARTITION BY (tenant_id, toYYYYMM(timestamp))
 ORDER BY (tenant_id, metric_name, timestamp)
-TTL timestamp + INTERVAL 90 DAY
+TTL toDateTime(timestamp) + INTERVAL 90 DAY
 SETTINGS index_granularity = 8192;

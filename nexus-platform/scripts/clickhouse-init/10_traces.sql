@@ -18,5 +18,5 @@ CREATE TABLE IF NOT EXISTS nexus.traces
 ENGINE = MergeTree()
 PARTITION BY (tenant_id, toYYYYMMDD(start_time))
 ORDER BY (tenant_id, service_name, start_time)
-TTL start_time + INTERVAL 7 DAY
+TTL toDateTime(start_time) + INTERVAL 7 DAY
 SETTINGS index_granularity = 8192;

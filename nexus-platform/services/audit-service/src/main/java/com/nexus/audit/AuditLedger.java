@@ -36,9 +36,9 @@ public class AuditLedger {
         UUID tenantUuid = toUuid(event.tenantId());
         ensureTenant(tenantUuid, event.tenantId());
         // Acquire advisory lock for this tenant using numeric hash
-        // pg_advisory_xact_lock returns void, so we just execute the statement
+        // pg_advisory_xact_lock is void; use execute() not update() for SELECT statements
         long lockKey = Math.abs((long) event.tenantId().hashCode());
-        jdbc.update("SELECT pg_advisory_xact_lock(?)", lockKey);
+        jdbc.execute("SELECT pg_advisory_xact_lock(" + lockKey + ")");
 
         String prevHash = latestChainHash(tenantUuid);
         String payloadHash = Hashing.sha256Hex(event.payload());
