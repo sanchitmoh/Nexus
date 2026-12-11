@@ -16,6 +16,9 @@ helm/values-*.yaml:*
 # PostgreSQL function names containing "password" keyword
 nexus-platform/services/audit-service/src/main/java/com/nexus/audit/AuditLedger.java:*
 
+# GitHub Actions workflow files (contain ${{ secrets.* }} references)
+.github/workflows/*.yml:*
+
 # Documentation files
 README.md:*
 *.md:*

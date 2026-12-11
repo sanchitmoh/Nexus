@@ -13,8 +13,9 @@ on:
   push:
     branches: [ main, develop ]
     tags: [ 'v*.*.*' ]
-  pull_request:
-    branches: [ main, develop ]
+  # Skip on pull requests - this is production workflow
+  # pull_request:
+  #   branches: [ main, develop ]
   workflow_dispatch:
     inputs:
       deploy_target:
