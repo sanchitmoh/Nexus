@@ -1,5 +1,7 @@
 package com.nexus.audit;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
@@ -22,10 +24,14 @@ public class AuditLedger {
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
+    private final ObjectMapper objectMapper;
 
     public AuditLedger(JdbcTemplate jdbc, TransactionTemplate tx) {
         this.jdbc = jdbc;
         this.tx = tx;
+        this.objectMapper = new ObjectMapper();
+        // Configure to match PostgreSQL JSONB canonical form: sorted keys, no extra whitespace
+        this.objectMapper.configure(com.fasterxml.jackson.databind.SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS, true);
     }
 
     public String append(AuditEvent event) {
@@ -41,7 +47,9 @@ public class AuditLedger {
         jdbc.execute("SELECT pg_advisory_xact_lock(" + lockKey + ")");
 
         String prevHash = latestChainHash(tenantUuid);
-        String payloadHash = Hashing.sha256Hex(event.payload());
+        // Normalize JSON before hashing to match PostgreSQL JSONB canonical form
+        String canonicalPayload = canonicalizeJson(event.payload());
+        String payloadHash = Hashing.sha256Hex(canonicalPayload);
         String chainHash = Hashing.chainHash(prevHash, payloadHash);
 
         jdbc.update(
@@ -76,6 +84,7 @@ public class AuditLedger {
                 System.err.println("   Actual:   " + row.prevHash);
                 return false;
             }
+            // PostgreSQL returns JSONB in canonical form, hash it directly
             String computedPayloadHash = Hashing.sha256Hex(row.payload);
             if (!computedPayloadHash.equals(row.payloadHash)) {
                 System.err.println("❌ Row " + i + " payload_hash mismatch:");
@@ -97,6 +106,19 @@ public class AuditLedger {
         }
         System.out.println("✅ Verified " + rows.size() + " rows for tenant " + tenantId);
         return true;
+    }
+
+    /**
+     * Canonicalize JSON to match PostgreSQL JSONB format: sorted keys, minimal whitespace.
+     * This ensures the hash computed during append() matches the hash computed during verify().
+     */
+    private String canonicalizeJson(String json) {
+        try {
+            Object parsed = objectMapper.readValue(json, Object.class);
+            return objectMapper.writeValueAsString(parsed);
+        } catch (JsonProcessingException e) {
+            throw new IllegalArgumentException("Invalid JSON payload", e);
+        }
     }
 
     private String latestChainHash(UUID tenantUuid) {
