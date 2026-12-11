@@ -68,18 +68,34 @@ public class AuditLedger {
                 toUuid(tenantId));
 
         String expectedPrev = Hashing.GENESIS;
-        for (Row row : rows) {
+        for (int i = 0; i < rows.size(); i++) {
+            Row row = rows.get(i);
             if (!row.prevHash.equals(expectedPrev)) {
+                System.err.println("❌ Row " + i + " prev_hash mismatch:");
+                System.err.println("   Expected: " + expectedPrev);
+                System.err.println("   Actual:   " + row.prevHash);
                 return false;
             }
-            if (!Hashing.sha256Hex(row.payload).equals(row.payloadHash)) {
+            String computedPayloadHash = Hashing.sha256Hex(row.payload);
+            if (!computedPayloadHash.equals(row.payloadHash)) {
+                System.err.println("❌ Row " + i + " payload_hash mismatch:");
+                System.err.println("   Payload:  " + row.payload);
+                System.err.println("   Expected: " + computedPayloadHash);
+                System.err.println("   Actual:   " + row.payloadHash);
                 return false;
             }
-            if (!Hashing.chainHash(row.prevHash, row.payloadHash).equals(row.chainHash)) {
+            String computedChainHash = Hashing.chainHash(row.prevHash, row.payloadHash);
+            if (!computedChainHash.equals(row.chainHash)) {
+                System.err.println("❌ Row " + i + " chain_hash mismatch:");
+                System.err.println("   prevHash:     " + row.prevHash);
+                System.err.println("   payloadHash:  " + row.payloadHash);
+                System.err.println("   Expected:     " + computedChainHash);
+                System.err.println("   Actual:       " + row.chainHash);
                 return false;
             }
             expectedPrev = row.chainHash;
         }
+        System.out.println("✅ Verified " + rows.size() + " rows for tenant " + tenantId);
         return true;
     }
 
