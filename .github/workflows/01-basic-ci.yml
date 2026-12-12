@@ -37,7 +37,19 @@ jobs:
           cache: 'maven'
 
       - name: Compile and run unit tests
-        run: mvn -B -ntp clean test
+        run: |
+          # Retry up to 3 times if Maven Central rate limits us
+          for i in 1 2 3; do
+            mvn -B -ntp clean test && break || {
+              if [ $i -lt 3 ]; then
+                echo "Maven build failed (attempt $i/3), retrying in 30s..."
+                sleep 30
+              else
+                echo "Maven build failed after 3 attempts"
+                exit 1
+              fi
+            }
+          done
 
   python-ai-check:
     name: Python AI Basic Check

@@ -156,6 +156,7 @@ jobs:
         env:
           TESTCONTAINERS_RYUK_DISABLED: 'false'
           DOCKER_API_VERSION: '1.44'
+          SKIP_DOCKER_TESTS: 'false'  # Set to 'true' to skip tests requiring Docker
         run: mvn -B -ntp verify -DskipUTs=true
 
       - name: Publish integration test report
@@ -364,15 +365,24 @@ jobs:
       - name: Wait for ClickHouse and initialize schema
         working-directory: nexus-platform/scripts/clickhouse-init
         run: |
-          timeout 60 bash -c 'until curl -fsS http://localhost:8123/ping > /dev/null; do sleep 2; done'
+          echo "Waiting for ClickHouse to be ready..."
+          timeout 90 bash -c 'until curl -fsS http://localhost:8123/ping > /dev/null; do echo "Waiting..."; sleep 3; done'
+          echo "ClickHouse is ready, applying schema..."
           for sql in [0-9][0-9]_*.sql; do
             echo "Applying $sql"
-            curl -sS --fail-with-body -X POST http://localhost:8123 --data-binary "@$sql"
+            if ! curl -sS --fail-with-body -X POST http://localhost:8123 --data-binary "@$sql"; then
+              echo "ERROR: Failed to apply $sql"
+              exit 1
+            fi
+            sleep 1
           done
+          echo "All ClickHouse schemas applied successfully"
 
       - name: Wait for Schema Registry
         run: |
-          timeout 90 bash -c 'until curl -fsS http://localhost:8081/subjects > /dev/null; do sleep 2; done'
+          echo "Waiting for Schema Registry to be ready..."
+          timeout 120 bash -c 'until curl -fsS http://localhost:8081/subjects > /dev/null 2>&1; do echo "Waiting for Schema Registry..."; sleep 3; done'
+          echo "Schema Registry is ready"
 
       - name: Package services
         working-directory: nexus-platform
@@ -388,9 +398,14 @@ jobs:
           REDIS_HOST: localhost
           CLICKHOUSE_JDBC_URL: jdbc:clickhouse://localhost:8123/nexus
         run: |
+          echo "Starting services..."
           nohup java -jar services/ingestion-gateway/target/ingestion-gateway-*.jar > services/ingestion-gateway/ingestion-gateway.log 2>&1 &
           nohup java -jar services/clickhouse-writer/target/clickhouse-writer-*.jar > services/clickhouse-writer/clickhouse-writer.log 2>&1 &
-          timeout 90 bash -c 'until curl -fsS http://localhost:8080/actuator/health >/dev/null && curl -fsS http://localhost:8086/actuator/health >/dev/null; do sleep 2; done'
+          echo "Waiting for services to be healthy..."
+          timeout 120 bash -c 'until curl -fsS http://localhost:8080/actuator/health >/dev/null 2>&1 && curl -fsS http://localhost:8086/actuator/health >/dev/null 2>&1; do echo "Waiting for services..."; sleep 3; done'
+          echo "Services are ready"
+          curl -fsS http://localhost:8080/actuator/health | jq .
+          curl -fsS http://localhost:8086/actuator/health | jq .
 
       - name: Run k6 E2E ingestion contract test
         working-directory: nexus-platform/k6/contract

@@ -40,7 +40,7 @@ function buildSpan(index, traceId) {
     metadata: {
       event_id: `span-${index}`,
       route_key: traceId,
-      observed_at_unix_nano: Date.now() * 1_000_000,
+      observed_at_unix_nano: Date.now() * 1000000,
       schema_version: '1',
       source: 'k6',
       tags: {
@@ -53,8 +53,8 @@ function buildSpan(index, traceId) {
       parent_span_id: '',
     },
     operation_name: 'k6.synthetic.request',
-    start_time_unix_nano: Date.now() * 1_000_000,
-    duration_nanos: 1_000_000,
+    start_time_unix_nano: Date.now() * 1000000,
+    duration_nanos: 1000000,
     kind: 'SPAN_KIND_SERVER',
     status_code: 'SPAN_STATUS_CODE_OK',
     status_message: '',

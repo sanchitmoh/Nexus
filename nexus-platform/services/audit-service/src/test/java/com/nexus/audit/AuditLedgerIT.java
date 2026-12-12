@@ -54,8 +54,10 @@ class AuditLedgerIT {
         assertThat(ledger.verify("tenant-x")).isTrue();
 
         // Tamper: mutate a stored payload without recomputing hashes.
+        // Scope to tenant-x to avoid interfering with other tenants' data
         jdbc.update("UPDATE audit_ledger SET payload = '{\"tampered\":true}'::jsonb "
-                + "WHERE audit_event_id = (SELECT MIN(audit_event_id) FROM audit_ledger)");
+                + "WHERE audit_event_id = (SELECT MIN(al.audit_event_id) FROM audit_ledger al "
+                + "JOIN tenants t ON al.tenant_id = t.tenant_id WHERE t.tenant_key = 'tenant-x')");
         assertThat(ledger.verify("tenant-x")).isFalse();
     }
 

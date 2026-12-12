@@ -1,0 +1,9 @@
+{
+  "info": {
+    "name": "GitHub Actions Workflows - No REST API",
+    "description": "GitHub Actions workflow YAML files are CI/CD pipeline configurations, not REST API services. They define automated build, test, and deployment processes triggered by Git events. No Postman collection is needed as these files do not expose HTTP endpoints.",
+    "_postman_id": "github-workflows-cicd",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": []
+}

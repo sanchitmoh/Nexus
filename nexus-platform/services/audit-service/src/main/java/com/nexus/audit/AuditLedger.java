@@ -35,10 +35,16 @@ public class AuditLedger {
     private String appendInTransaction(AuditEvent event) {
         UUID tenantUuid = toUuid(event.tenantId());
         ensureTenant(tenantUuid, event.tenantId());
-        jdbc.queryForObject("SELECT pg_advisory_xact_lock(hashtext(?))", Long.class, event.tenantId());
+        // Acquire advisory lock for this tenant using numeric hash
+        // pg_advisory_xact_lock is void; use execute() not update() for SELECT statements
+        long lockKey = Math.abs((long) event.tenantId().hashCode());
+        jdbc.execute("SELECT pg_advisory_xact_lock(" + lockKey + ")");
 
         String prevHash = latestChainHash(tenantUuid);
-        String payloadHash = Hashing.sha256Hex(event.payload());
+        // Let PostgreSQL canonicalize the JSON to ensure we hash the same form it stores
+        String canonicalPayload = jdbc.queryForObject(
+                "SELECT ?::jsonb::text", String.class, event.payload());
+        String payloadHash = Hashing.sha256Hex(canonicalPayload);
         String chainHash = Hashing.chainHash(prevHash, payloadHash);
 
         jdbc.update(
@@ -65,18 +71,35 @@ public class AuditLedger {
                 toUuid(tenantId));
 
         String expectedPrev = Hashing.GENESIS;
-        for (Row row : rows) {
+        for (int i = 0; i < rows.size(); i++) {
+            Row row = rows.get(i);
             if (!row.prevHash.equals(expectedPrev)) {
+                System.err.println("❌ Row " + i + " prev_hash mismatch:");
+                System.err.println("   Expected: " + expectedPrev);
+                System.err.println("   Actual:   " + row.prevHash);
                 return false;
             }
-            if (!Hashing.sha256Hex(row.payload).equals(row.payloadHash)) {
+            // PostgreSQL returns JSONB in canonical form, hash it directly
+            String computedPayloadHash = Hashing.sha256Hex(row.payload);
+            if (!computedPayloadHash.equals(row.payloadHash)) {
+                System.err.println("❌ Row " + i + " payload_hash mismatch:");
+                System.err.println("   Payload:  " + row.payload);
+                System.err.println("   Expected: " + computedPayloadHash);
+                System.err.println("   Actual:   " + row.payloadHash);
                 return false;
             }
-            if (!Hashing.chainHash(row.prevHash, row.payloadHash).equals(row.chainHash)) {
+            String computedChainHash = Hashing.chainHash(row.prevHash, row.payloadHash);
+            if (!computedChainHash.equals(row.chainHash)) {
+                System.err.println("❌ Row " + i + " chain_hash mismatch:");
+                System.err.println("   prevHash:     " + row.prevHash);
+                System.err.println("   payloadHash:  " + row.payloadHash);
+                System.err.println("   Expected:     " + computedChainHash);
+                System.err.println("   Actual:       " + row.chainHash);
                 return false;
             }
             expectedPrev = row.chainHash;
         }
+        System.out.println("✅ Verified " + rows.size() + " rows for tenant " + tenantId);
         return true;
     }
 
@@ -89,10 +112,14 @@ public class AuditLedger {
     }
 
     private void ensureTenant(UUID tenantUuid, String tenantKey) {
-        jdbc.update(
-                "INSERT INTO tenants (tenant_id, tenant_key, display_name) VALUES (?, ?, ?) "
-                        + "ON CONFLICT (tenant_id) DO NOTHING",
-                tenantUuid, truncate(tenantKey, 64), truncate(tenantKey, 128));
+        try {
+            jdbc.update(
+                    "INSERT INTO tenants (tenant_id, tenant_key, display_name) VALUES (?, ?, ?) "
+                            + "ON CONFLICT (tenant_id) DO NOTHING",
+                    tenantUuid, truncate(tenantKey, 64), truncate(tenantKey, 128));
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            // Ignore duplicate key on tenant_key - tenant already exists
+        }
     }
 
     private static UUID toUuid(String value) {

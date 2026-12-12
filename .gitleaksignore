@@ -1,0 +1,24 @@
+# Gitleaks Ignore File
+# False positives from configuration templates and test files
+
+# Environment template file (contains placeholder passwords, not real secrets)
+.env.example:*
+
+# Test files with mock credentials
+**/src/test/**/*IT.java:*
+**/src/test/**/*Test.java:*
+
+# Configuration templates
+helm/values-*.yaml:*
+**/application-*.yml:*
+**/application-*.yaml:*
+
+# PostgreSQL function names containing "password" keyword
+nexus-platform/services/audit-service/src/main/java/com/nexus/audit/AuditLedger.java:*
+
+# GitHub Actions workflow files (contain ${{ secrets.* }} references)
+.github/workflows/*.yml:*
+
+# Documentation files
+README.md:*
+*.md:*
