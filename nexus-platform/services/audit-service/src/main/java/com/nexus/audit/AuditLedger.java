@@ -112,10 +112,14 @@ public class AuditLedger {
     }
 
     private void ensureTenant(UUID tenantUuid, String tenantKey) {
-        jdbc.update(
-                "INSERT INTO tenants (tenant_id, tenant_key, display_name) VALUES (?, ?, ?) "
-                        + "ON CONFLICT (tenant_id) DO NOTHING",
-                tenantUuid, truncate(tenantKey, 64), truncate(tenantKey, 128));
+        try {
+            jdbc.update(
+                    "INSERT INTO tenants (tenant_id, tenant_key, display_name) VALUES (?, ?, ?) "
+                            + "ON CONFLICT (tenant_id) DO NOTHING",
+                    tenantUuid, truncate(tenantKey, 64), truncate(tenantKey, 128));
+        } catch (org.springframework.dao.DuplicateKeyException e) {
+            // Ignore duplicate key on tenant_key - tenant already exists
+        }
     }
 
     private static UUID toUuid(String value) {
