@@ -156,6 +156,7 @@ jobs:
         env:
           TESTCONTAINERS_RYUK_DISABLED: 'false'
           DOCKER_API_VERSION: '1.44'
+          SKIP_DOCKER_TESTS: 'false'  # Set to 'true' to skip tests requiring Docker
         run: mvn -B -ntp verify -DskipUTs=true
 
       - name: Publish integration test report

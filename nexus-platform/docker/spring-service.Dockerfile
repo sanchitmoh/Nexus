@@ -23,9 +23,21 @@ COPY services ./services
 COPY tools ./tools
 
 # Package only the requested service and its required internal dependencies
+# Retry up to 3 times if Maven Central rate limits us (HTTP 429)
 RUN --mount=type=cache,target=/root/.m2 \
-    mvn -B -ntp -pl "services/${SERVICE_NAME}" -am package -DskipTests \
-    && cp "services/${SERVICE_NAME}/target/${SERVICE_NAME}-"*.jar /build/app.jar
+    for i in 1 2 3; do \
+        mvn -B -ntp -pl "services/${SERVICE_NAME}" -am package -DskipTests \
+        && cp "services/${SERVICE_NAME}/target/${SERVICE_NAME}-"*.jar /build/app.jar \
+        && break || { \
+            if [ $i -lt 3 ]; then \
+                echo "Maven build failed (attempt $i/3), retrying in 30s..." >&2; \
+                sleep 30; \
+            else \
+                echo "Maven build failed after 3 attempts" >&2; \
+                exit 1; \
+            fi; \
+        }; \
+    done
 
 # Extract Spring Boot layers for optimal layer caching and fast startup
 RUN java -Djarmode=tools -jar /build/app.jar extract --layers --destination /build/extracted
